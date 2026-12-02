@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { once } from 'node:events'
+import { test } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
+import { io, type Socket } from 'socket.io-client'
+import { createMultiplayer, type ConnectionInfo } from '../src/metaverse/createMultiplayer.ts'
+import {
+  MAX_X, MAX_Y, MIN_X, MIN_Y, SERVER_MOVE_INTERVAL_MS,
+  type ClientEvents, type ServerEvents, type SessionInit,
+} from '../src/metaverse/prototypeProtocol.ts'
+
+async function waitFor(check: () => boolean, description: string) {
+  for (let attempt = 0; attempt < 250; attempt++) {
+    if (check()) return
+    await delay(20)
+  }
+  assert.fail(description)
+}
+
+async function startServer(t: { after: (cleanup: () => void) => void }, port = 0) {
+  const child = spawn(process.execPath, ['server/index.ts'], {
+    env: { ...process.env, PROTOTYPE_PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  t.after(() => child.kill())
+  const [message] = await once(child.stdout, 'data', { signal: AbortSignal.timeout(5000) })
+  const url = String(message).trim().split(' ').at(-1)
+  assert.match(url ?? '', /^http:\/\/127\.0\.0\.1:\d+$/)
+  return { child, url: url! }
+}
+
+async function stopServer(child: ChildProcess) {
+  const exit = once(child, 'exit')
+  child.kill()
+  await exit
+}
+
+test('two sessions exchange final coordinates and resync after leave and server restart', { timeout: 20000 }, async (t) => {
+  const { child, url } = await startServer(t)
+  const connection = new Map<string, ConnectionInfo>()
+  const client = (key: string) => {
+    const session = createMultiplayer(url, (info) => connection.set(key, info))
+    t.after(() => session.destroy())
+    return session
+  }
+  const first = client('first')
+  await waitFor(() => connection.get('first')?.count === 1, 'first user init')
+  const second = client('second')
+  await waitFor(() => connection.get('first')?.count === 2 &&
+    connection.get('second')?.count === 2, 'join and existing users snapshot')
+
+  const a = first.getWorld().self!
+  const b = second.getWorld().self!
+  assert.notEqual(a.id, b.id)
+  assert.notEqual(a.nickname, b.nickname)
+  assert.notEqual(a.color, b.color)
+  assert.deepEqual(second.getWorld().peers.get(a.id), a)
+  assert.deepEqual(first.getWorld().peers.get(b.id), b)
+
+  first.setPosition(MIN_X, MIN_Y)
+  second.setPosition(MAX_X, MAX_Y)
+  first.setPosition(101.25, 102.75)
+  await waitFor(() => second.getWorld().peers.get(a.id)?.x === 101.25 &&
+    first.getWorld().peers.get(b.id)?.x === MAX_X, 'bidirectional final positions')
+  assert.equal(second.getWorld().peers.get(a.id)?.y, 102.75)
+  assert.equal(first.getWorld().peers.get(b.id)?.y, MAX_Y)
+
+  second.destroy()
+  await waitFor(() => connection.get('first')?.count === 1, 'leave count')
+  assert.equal(first.getWorld().peers.size, 0)
+  const refreshed = client('refreshed')
+  await waitFor(() => connection.get('refreshed')?.count === 2, 'refresh snapshot')
+  assert.notEqual(refreshed.getWorld().self?.id, b.id)
+  assert.equal(refreshed.getWorld().peers.get(a.id)?.x, 101.25)
+
+  await stopServer(child)
+  await waitFor(() => first.getWorld().self === null && refreshed.getWorld().self === null,
+    'disconnected sessions cleared')
+  assert.equal(first.getWorld().peers.size, 0)
+  assert.equal(connection.get('first')?.count, 0)
+  await startServer(t, Number(new URL(url).port))
+  await waitFor(() => connection.get('first')?.count === 2 &&
+    connection.get('refreshed')?.count === 2, 'automatic reconnection and snapshot')
+  assert.notEqual(first.getWorld().self?.id, a.id)
+  assert.deepEqual([...first.getWorld().peers.keys()], [refreshed.getWorld().self?.id])
+  refreshed.setPosition(285, 186)
+  await waitFor(() => first.getWorld().peers.get(refreshed.getWorld().self!.id)?.x === 285,
+    'movement after reconnect')
+})
+
+test('server validates movement bounds and rate and binds updates to sender', { timeout: 10000 }, async (t) => {
+  const { url } = await startServer(t)
+  const raw: Socket<ServerEvents, ClientEvents> = io(url)
+  t.after(() => raw.disconnect())
+  const init = await new Promise<SessionInit>((resolve) => raw.once('session:init', resolve))
+  const observer = createMultiplayer(url, () => {})
+  t.after(() => observer.destroy())
+  await waitFor(() => observer.getWorld().peers.has(init.self.id), 'observer sees raw client')
+  const send = (position: { x: number; y: number }) =>
+    raw.timeout(1000).emitWithAck('player:move', position)
+  assert.equal(await send({ x: MIN_X - 1, y: MIN_Y }), false)
+  await delay(SERVER_MOVE_INTERVAL_MS + 15)
+  assert.equal(await send({ x: Number.NaN, y: MIN_Y }), false)
+  await delay(SERVER_MOVE_INTERVAL_MS + 15)
+  const position = { id: observer.getWorld().self!.id, x: MIN_X, y: MIN_Y }
+  const valid = send(position)
+  const burst = send({ x: MAX_X, y: MAX_Y })
+  assert.deepEqual(await Promise.all([valid, burst]), [true, false])
+  await waitFor(() => observer.getWorld().peers.get(init.self.id)?.x === MIN_X, 'sender moved')
+  assert.notEqual(observer.getWorld().self?.x, MIN_X)
+})
