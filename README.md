@@ -22,7 +22,7 @@ Phase 1 — Prototype / PoC
 - Phaser 기반 2D 공간 구현
 - 기본 캐릭터 및 좌표 표시
 - 캐릭터 이동 기능 구현
-- 다중 사용자 실시간 통신 구현 예정
+- 임시 Socket.IO 서버를 통한 다중 사용자 위치 동기화
 
 현재 프로토타입은 실제 서비스 운영을 목적으로 하지 않는다.
 
@@ -47,10 +47,10 @@ Phase 1 — Prototype / PoC
 - TypeScript
 - Vite
 - Phaser
+- Socket.IO Server 및 Client (프로토타입 위치 동기화)
 
 ### 도입 예정 및 검토 중
 
-- Node.js + Socket.IO: 프로토타입용 임시 서버
 - React Router
 - Tailwind CSS
 - Zustand
@@ -64,18 +64,29 @@ Phase 1 — Prototype / PoC
 
 ## 시작하기
 
-검증에 사용한 환경은 Node.js 24.20.0과 npm 11.19.0이다. 프로젝트 루트에서 아래 명령을 실행한다.
+Node.js 24 계열과 npm을 사용한다. 검증 환경은 Node.js 24.20.0과 npm 11.19.0이다. 프로젝트 루트에서 의존성을 설치한다.
 
 ```sh
 npm ci
+```
+
+별도 터미널 두 개에서 각각 임시 서버와 프론트엔드를 시작한다.
+
+```sh
+npm run dev:server
+```
+
+```sh
 npm run dev
 ```
 
-개발 서버 실행 후 터미널에 표시된 로컬 주소로 접속한다.
+기본 주소는 프론트엔드 `http://localhost:5173`, 임시 서버 `http://127.0.0.1:3001`이다. 주소나 포트를 변경할 때는 `.env.example`을 `.env`로 복사하고 `VITE_PROTOTYPE_SOCKET_URL`, `PROTOTYPE_PORT`, `PROTOTYPE_CLIENT_ORIGINS`을 함께 맞춘 뒤 두 프로세스를 다시 시작한다. Vite가 다른 포트를 선택한 경우 허용 오리진도 바꾼다.
 
-Windows PowerShell에서 `npm.ps1` 실행이 제한된 경우 `npm.cmd ci`와 `npm.cmd run dev`를 사용한다.
+Windows PowerShell에서 `npm.ps1` 실행이 제한된 경우 위 명령의 `npm`을 `npm.cmd`로 바꾼다.
 
-임시 실시간 서버 실행 방법은 서버 구현 이후 추가한다.
+서로 다른 브라우저에서 프론트엔드 주소를 열고, 두 화면의 접속 인원 2명, 색상과 닉네임, 양방향 이동을 확인한다. 한 브라우저를 새로고침한 뒤 새 캐릭터가 한 개만 나타나는지 확인하고, 해당 브라우저를 닫아 나머지 화면의 접속 인원이 1명으로 돌아가는지 확인한다. 서버를 재시작하면 열린 브라우저가 자동 재접속하여 목록을 다시 받는다. `npm test`는 별도 테스트 서버를 시작해 Socket.IO 세션 두 개로 이 흐름의 통신을 검증한다.
+
+임시 서버는 로컬 루프백에만 바인딩하며 접속 정보는 메모리에 저장한다.
 
 ## 현재 조작 방법
 
