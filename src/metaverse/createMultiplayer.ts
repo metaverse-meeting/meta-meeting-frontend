@@ -114,7 +114,7 @@ export function createMultiplayer(
     const text = readChatText({ text: draft })
     if (text === null) return 'invalid'
     try {
-      const result = await socket.volatile.timeout(CHAT_ACK_TIMEOUT_MS).emitWithAck('chat:send', { text })
+      const result = await socket.timeout(CHAT_ACK_TIMEOUT_MS).emitWithAck('chat:send', { text })
       switch (result) {
         case 'sent':
         case 'invalid':
