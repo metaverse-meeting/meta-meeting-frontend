@@ -6,9 +6,12 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { io, type Socket } from 'socket.io-client'
 import { createMultiplayer, type ChatEntry, type ConnectionInfo } from '../src/metaverse/createMultiplayer.ts'
 import {
-  CHAT_MAX_LENGTH, CHAT_SEND_INTERVAL_MS, MAX_X, MAX_Y, MIN_X, MIN_Y, SERVER_MOVE_INTERVAL_MS,
-  type ChatResult, type ClientEvents, type ServerEvents, type SessionInit,
+  CHAT_MAX_LENGTH, CHAT_SEND_INTERVAL_MS, SERVER_MOVE_INTERVAL_MS,
+  type ChatResult, type ClientEvents, type PlayerPose, type ServerEvents, type SessionInit,
 } from '../src/metaverse/prototypeProtocol.ts'
+import {
+  FOOT_RADIUS, MAX_X, MAX_Y, MIN_X, MIN_Y, OBSTACLES, START_POSITIONS, canStand, moveOnPlaza,
+} from '../src/metaverse/plazaMap.ts'
 
 async function waitFor(check: () => boolean, description: string) {
   for (let attempt = 0; attempt < 250; attempt++) {
@@ -60,10 +63,11 @@ test('two sessions exchange final coordinates and resync after leave and server 
 
   first.setPosition(MIN_X, MIN_Y)
   second.setPosition(MAX_X, MAX_Y)
-  first.setPosition(101.25, 102.75)
-  await waitFor(() => second.getWorld().peers.get(a.id)?.x === 101.25 &&
+  first.setPosition(126.25, 102.75, 'left')
+  await waitFor(() => second.getWorld().peers.get(a.id)?.x === 126.25 &&
     first.getWorld().peers.get(b.id)?.x === MAX_X, 'bidirectional final positions')
   assert.equal(second.getWorld().peers.get(a.id)?.y, 102.75)
+  assert.equal(second.getWorld().peers.get(a.id)?.facing, 'left')
   assert.equal(first.getWorld().peers.get(b.id)?.y, MAX_Y)
 
   second.destroy()
@@ -72,7 +76,7 @@ test('two sessions exchange final coordinates and resync after leave and server 
   const refreshed = client('refreshed')
   await waitFor(() => connection.get('refreshed')?.count === 2, 'refresh snapshot')
   assert.notEqual(refreshed.getWorld().self?.id, b.id)
-  assert.equal(refreshed.getWorld().peers.get(a.id)?.x, 101.25)
+  assert.equal(refreshed.getWorld().peers.get(a.id)?.x, 126.25)
 
   await stopServer(child)
   await waitFor(() => first.getWorld().self === null && refreshed.getWorld().self === null,
@@ -85,8 +89,8 @@ test('two sessions exchange final coordinates and resync after leave and server 
     connection.get('refreshed')?.count === 2, 'automatic reconnection and snapshot')
   assert.notEqual(first.getWorld().self?.id, a.id)
   assert.deepEqual([...first.getWorld().peers.keys()], [refreshed.getWorld().self?.id])
-  refreshed.setPosition(285, 186)
-  await waitFor(() => first.getWorld().peers.get(refreshed.getWorld().self!.id)?.x === 285,
+  refreshed.setPosition(286, 303)
+  await waitFor(() => first.getWorld().peers.get(refreshed.getWorld().self!.id)?.x === 286,
     'movement after reconnect')
 })
 
@@ -158,16 +162,35 @@ test('server validates movement bounds and rate and binds updates to sender', { 
   const observer = createMultiplayer(url, () => {})
   t.after(() => observer.destroy())
   await waitFor(() => observer.getWorld().peers.has(init.self.id), 'observer sees raw client')
-  const send = (position: { x: number; y: number }) =>
-    raw.timeout(1000).emitWithAck('player:move', position)
-  assert.equal(await send({ x: MIN_X - 1, y: MIN_Y }), false)
+  const send = (pose: PlayerPose) =>
+    raw.timeout(1000).emitWithAck('player:move', pose)
+  assert.ok(canStand(init.self.x, init.self.y))
+  assert.equal(await send({ x: MIN_X - 1, y: MIN_Y, facing: 'down' }), false)
   await delay(SERVER_MOVE_INTERVAL_MS + 15)
-  assert.equal(await send({ x: Number.NaN, y: MIN_Y }), false)
+  assert.equal(await send({ x: 576, y: 370, facing: 'down' }), false)
   await delay(SERVER_MOVE_INTERVAL_MS + 15)
-  const position = { id: observer.getWorld().self!.id, x: MIN_X, y: MIN_Y }
+  assert.equal(await send({ x: Number.NaN, y: MIN_Y, facing: 'down' }), false)
+  await delay(SERVER_MOVE_INTERVAL_MS + 15)
+  const position = { id: observer.getWorld().self!.id, x: MIN_X, y: MIN_Y, facing: 'left' } as const
   const valid = send(position)
-  const burst = send({ x: MAX_X, y: MAX_Y })
+  const burst = send({ x: MAX_X, y: MAX_Y, facing: 'right' })
   assert.deepEqual(await Promise.all([valid, burst]), [true, false])
   await waitFor(() => observer.getWorld().peers.get(init.self.id)?.x === MIN_X, 'sender moved')
   assert.notEqual(observer.getWorld().self?.x, MIN_X)
+})
+
+test('plaza spawn points, obstacle footprints and axis sliding use shared geometry', () => {
+  assert.ok(START_POSITIONS.every(({ x, y }) => canStand(x, y)))
+  for (const { x, y, width, height } of OBSTACLES) {
+    assert.equal(canStand(x + width / 2, y + height / 2), false)
+  }
+  for (const kind of ['house', 'tree', 'fountain', 'bench'] as const) {
+    const obstacle = OBSTACLES.find((entry) => entry.kind === kind)!
+    const x = obstacle.x + obstacle.width / 2
+    const edge = obstacle.y + obstacle.height + FOOT_RADIUS
+    assert.deepEqual(moveOnPlaza({ x, y: edge + 8 }, 0, -20), { x, y: edge })
+  }
+  assert.deepEqual(moveOnPlaza({ x: 576, y: 466 }, 0, -200), { x: 576, y: 418 })
+  assert.deepEqual(moveOnPlaza({ x: 576, y: 416 }, 20, -20), { x: 596, y: 416 })
+  assert.deepEqual(moveOnPlaza({ x: 20, y: 20 }, -100, -100), { x: MIN_X, y: MIN_Y })
 })

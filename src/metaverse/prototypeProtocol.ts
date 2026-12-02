@@ -1,18 +1,15 @@
-export const WIDTH = 800
-export const HEIGHT = 500
-export const PLAYER_SIZE = 32
-export const MIN_X = PLAYER_SIZE / 2
-export const MAX_X = WIDTH - MIN_X
-export const MIN_Y = PLAYER_SIZE / 2
-export const MAX_Y = HEIGHT - MIN_Y
+import { canStand, type Position } from './plazaMap.ts'
+
+export type { Position } from './plazaMap.ts'
 export const POSITION_SEND_INTERVAL_MS = 67
 export const SERVER_MOVE_INTERVAL_MS = 50
 export const CHAT_MAX_LENGTH = 300
 export const CHAT_SEND_INTERVAL_MS = 750
 
-export type Position = { x: number; y: number }
-export type Player = Position & { id: string; nickname: string; color: string }
-export type PlayerMoved = Position & { id: string }
+export type Facing = 'up' | 'down' | 'left' | 'right'
+export type PlayerPose = Position & { facing: Facing }
+export type Player = PlayerPose & { id: string; nickname: string; color: string }
+export type PlayerMoved = PlayerPose & { id: string }
 export type SessionInit = { self: Player; players: Player[] }
 export type ChatMessage = {
   id: string
@@ -31,7 +28,7 @@ export interface ServerEvents {
 }
 
 export interface ClientEvents {
-  'player:move': (position: Position, acknowledge: (accepted: boolean) => void) => void
+  'player:move': (pose: PlayerPose, acknowledge: (accepted: boolean) => void) => void
   'chat:send': (
     message: { text: string },
     acknowledge: (result: Exclude<ChatResult, 'unconfirmed'>) => void,
@@ -62,15 +59,20 @@ export function isPlayerId(value: unknown): value is { id: string } {
 
 export function isPosition(value: unknown): value is Position {
   return isRecord(value) &&
-    typeof value.x === 'number' && Number.isFinite(value.x) && value.x >= MIN_X && value.x <= MAX_X &&
-    typeof value.y === 'number' && Number.isFinite(value.y) && value.y >= MIN_Y && value.y <= MAX_Y
+    typeof value.x === 'number' && typeof value.y === 'number' && canStand(value.x, value.y)
+}
+
+export function isPlayerPose(value: unknown): value is PlayerPose {
+  if (!isRecord(value)) return false
+  const { facing } = value
+  return (facing === 'up' || facing === 'down' || facing === 'left' || facing === 'right') && isPosition(value)
 }
 
 export function isPlayer(value: unknown): value is Player {
   return isRecord(value) &&
     typeof value.nickname === 'string' && value.nickname.length > 0 &&
     typeof value.color === 'string' && /^#[\da-f]{6}$/i.test(value.color) &&
-    isPosition(value) && isPlayerId(value)
+    isPlayerPose(value) && isPlayerId(value)
 }
 
 export function isSessionInit(value: unknown): value is SessionInit {

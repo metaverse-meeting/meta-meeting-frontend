@@ -1,7 +1,7 @@
 import { io, type Socket } from 'socket.io-client'
 import {
-  isChatMessage, isPlayer, isPlayerId, isPosition, isSessionInit, POSITION_SEND_INTERVAL_MS, readChatText,
-  type ChatMessage, type ChatResult, type ClientEvents, type Player, type Position, type ServerEvents,
+  isChatMessage, isPlayer, isPlayerId, isPlayerPose, isSessionInit, POSITION_SEND_INTERVAL_MS, readChatText,
+  type ChatMessage, type ChatResult, type ClientEvents, type Facing, type Player, type PlayerPose, type ServerEvents,
 } from './prototypeProtocol.ts'
 
 const ACK_TIMEOUT_MS = 250
@@ -21,12 +21,11 @@ export function createMultiplayer(
 ) {
   const socket: Socket<ServerEvents, ClientEvents> = io(serverUrl, {
     autoConnect: false,
-    closeOnBeforeunload: true,
     forceNew: true,
   })
   let world: World = { self: null, peers: new Map() }
-  let latest: Position | undefined
-  let acknowledged: Position | undefined
+  let latest: PlayerPose | undefined
+  let acknowledged: PlayerPose | undefined
   let pending = false
   let lastSentAt = -Infinity
 
@@ -63,11 +62,11 @@ export function createMultiplayer(
   })
 
   socket.on('player:moved', (position) => {
-    if (!isPlayerId(position) || !isPosition(position)) return
+    if (!isPlayerId(position) || !isPlayerPose(position)) return
     const player = world.peers.get(position.id)
     if (!player) return
     world = { ...world, peers: new Map(world.peers).set(player.id, {
-      ...player, x: position.x, y: position.y,
+      ...player, x: position.x, y: position.y, facing: position.facing,
     }) }
   })
 
@@ -95,7 +94,7 @@ export function createMultiplayer(
     const { self } = world
     const position = latest
     if (!self || !socket.connected || !position || pending) return
-    if (acknowledged?.x === position.x && acknowledged.y === position.y) return
+    if (acknowledged?.x === position.x && acknowledged.y === position.y && acknowledged.facing === position.facing) return
     const now = performance.now()
     if (now - lastSentAt < POSITION_SEND_INTERVAL_MS - 1) return
 
@@ -134,9 +133,16 @@ export function createMultiplayer(
 
   return {
     sendChat,
+    disconnect() {
+      socket.disconnect()
+    },
+    reconnect() {
+      report('connecting')
+      socket.connect()
+    },
     getWorld: () => world,
-    setPosition(x: number, y: number) {
-      if (world.self && (latest?.x !== x || latest.y !== y)) latest = { x, y }
+    setPosition(x: number, y: number, facing: Facing = 'down') {
+      if (world.self && (latest?.x !== x || latest.y !== y || latest.facing !== facing)) latest = { x, y, facing }
     },
     destroy() {
       clearInterval(timer)
