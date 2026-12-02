@@ -1,17 +1,15 @@
 import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { Server } from 'socket.io'
+import { START_POSITIONS } from '../src/metaverse/plazaMap.ts'
 import {
-  CHAT_SEND_INTERVAL_MS, HEIGHT, SERVER_MOVE_INTERVAL_MS, WIDTH, isPosition, readChatText,
+  CHAT_SEND_INTERVAL_MS, SERVER_MOVE_INTERVAL_MS, isPlayerPose, readChatText,
   type ClientEvents, type Player, type ServerEvents,
 } from '../src/metaverse/prototypeProtocol.ts'
 
 const DEFAULT_PORT = 3001
 const DEFAULT_ORIGINS = 'http://localhost:5173,http://127.0.0.1:5173'
 const COLORS = ['#2563eb', '#b91c1c', '#047857', '#7e22ce', '#a16207', '#0e7490']
-const SPAWN_COLUMNS = 9
-const SPAWN_ROWS = 5
-const SPAWN_SPACING = 72
 
 const port = Number(process.env.PROTOTYPE_PORT ?? DEFAULT_PORT)
 const origins = (process.env.PROTOTYPE_CLIENT_ORIGINS ?? DEFAULT_ORIGINS)
@@ -31,14 +29,17 @@ let nextPlayerNumber = 1
 
 io.on('connection', (socket) => {
   const number = nextPlayerNumber++
-  const centerSlot = (SPAWN_COLUMNS * SPAWN_ROWS - 1) / 2
-  const slot = (centerSlot + number - 1) % (SPAWN_COLUMNS * SPAWN_ROWS)
+  const preferred = START_POSITIONS[(number - 1) % START_POSITIONS.length]
+  const occupied = [...players.values()]
+  const spawn = [preferred, ...START_POSITIONS].find((point) =>
+    occupied.every(({ x, y }) => Math.hypot(point.x - x, point.y - y) >= 26),
+  ) ?? preferred
   const player: Player = {
     id: socket.id,
     nickname: `참가자 ${number}`,
     color: COLORS[(number - 1) % COLORS.length],
-    x: WIDTH / 2 + (slot % SPAWN_COLUMNS - (SPAWN_COLUMNS - 1) / 2) * SPAWN_SPACING,
-    y: HEIGHT / 2 + (Math.floor(slot / SPAWN_COLUMNS) - (SPAWN_ROWS - 1) / 2) * SPAWN_SPACING,
+    ...spawn,
+    facing: 'down',
   }
   players.set(socket.id, player)
   socket.emit('session:init', { self: player, players: [...players.values()] })
@@ -53,11 +54,12 @@ io.on('connection', (socket) => {
     }
 
     lastMoveAt = now
-    const accepted = isPosition(position)
-    if (accepted && (player.x !== position.x || player.y !== position.y)) {
+    const accepted = isPlayerPose(position)
+    if (accepted && (player.x !== position.x || player.y !== position.y || player.facing !== position.facing)) {
       player.x = position.x
       player.y = position.y
-      socket.broadcast.emit('player:moved', { id: player.id, x: player.x, y: player.y })
+      player.facing = position.facing
+      socket.broadcast.emit('player:moved', { id: player.id, x: player.x, y: player.y, facing: player.facing })
     }
     if (typeof acknowledge === 'function') acknowledge(accepted)
   })

@@ -30,6 +30,7 @@ function App() {
     const frame = requestAnimationFrame(() => {
       multiplayer.current = createMultiplayer(SERVER_URL, setConnection, (entry) => {
         setChat((current) => [...current.slice(1 - CHAT_ENTRY_LIMIT), entry])
+        if (entry.kind === 'message') game.current?.showChatBubble(entry)
       })
       game.current = createMetaverseGame(host, (nextPosition) => {
         if (!disposed) setPosition(nextPosition)
@@ -49,10 +50,16 @@ function App() {
 
   return (
     <main>
-      <h1>메타버스 PoC</h1>
-      <p>방향키 또는 WASD로 이동</p>
-      <p>{position ? `좌표 X ${position.x}, Y ${position.y}` : '공간을 불러오는 중…'}</p>
-      <p role="status">서버 {STATUS_LABEL[connection.status]} · 접속 인원 {connection.count}명</p>
+      <header className="plaza-header">
+        <div>
+          <h1>공용 광장</h1>
+          <p>방향키 또는 WASD로 이동</p>
+        </div>
+        <div className="plaza-info">
+          <p role="status">서버 {STATUS_LABEL[connection.status]} · 접속 인원 {connection.count}명</p>
+          <p>{position ? `좌표 X ${position.x}, Y ${position.y}` : '공간을 불러오는 중…'}</p>
+        </div>
+      </header>
       <div className="metaverse-layout">
         <div ref={gameHost} />
         <ChatPanel

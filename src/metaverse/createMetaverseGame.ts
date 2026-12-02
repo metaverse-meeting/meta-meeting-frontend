@@ -1,23 +1,33 @@
 import Phaser from 'phaser'
 import type { Multiplayer, World } from './createMultiplayer'
-import {
-  HEIGHT, MAX_X, MAX_Y, MIN_X, MIN_Y, PLAYER_SIZE, WIDTH, type Player, type Position,
-} from './prototypeProtocol'
+import { START_POSITIONS, VIEW_HEIGHT, VIEW_WIDTH, WORLD_HEIGHT, WORLD_WIDTH, moveOnPlaza } from './plazaMap'
+import { avatarTexture, renderPlaza } from './plazaArt'
+import type { ChatMessage, Facing, Player, Position } from './prototypeProtocol'
 
 const MOVE_SPEED = 200
 const POSITION_INTERVAL_MS = 100
-const DEFAULT_COLOR = 0x2563eb
-const LABEL_OFFSET = PLAYER_SIZE / 2 + 3
+const DEFAULT_COLOR = '#2563eb'
+const WALK_FRAME_MS = 125
+const REMOTE_WALK_TIMEOUT_MS = 150
+const BUBBLE_DURATION_MS = 3500
+const BUBBLE_MAX_CHARACTERS = 48
 
-type RemoteCharacter = { body: Phaser.GameObjects.Rectangle; label: Phaser.GameObjects.Text }
+type Avatar = {
+  body: Phaser.GameObjects.Image
+  label: Phaser.GameObjects.Text
+  bubble: Phaser.GameObjects.Text
+  color: string
+  facing: Facing
+  movingUntil: number
+}
 
 class MetaverseScene extends Phaser.Scene {
   private readonly onPosition: (position: Position) => void
   private readonly multiplayer: Multiplayer
-  private readonly remoteCharacters = new Map<string, RemoteCharacter>()
+  private readonly remoteCharacters = new Map<string, Avatar>()
+  private readonly bubbles = new Map<string, { text: string; expiresAt: number }>()
   private lastWorld?: World
-  private player!: Phaser.GameObjects.Rectangle
-  private playerLabel!: Phaser.GameObjects.Text
+  private local!: Avatar
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys
   private wasd!: Record<'up' | 'down' | 'left' | 'right', Phaser.Input.Keyboard.Key>
   private readonly direction = new Phaser.Math.Vector2()
@@ -32,8 +42,13 @@ class MetaverseScene extends Phaser.Scene {
   }
 
   create() {
-    this.player = this.add.rectangle(WIDTH / 2, HEIGHT / 2, PLAYER_SIZE, PLAYER_SIZE, DEFAULT_COLOR)
-    this.playerLabel = this.createLabel('')
+    renderPlaza(this)
+    this.local = this.createAvatar(START_POSITIONS[0])
+    const camera = this.cameras.main
+    camera.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT)
+    camera.startFollow(this.local.body, true)
+    camera.setFollowOffset(0, 72)
+
     const keyboard = this.input.keyboard!
     const { W, A, S, D } = Phaser.Input.Keyboard.KeyCodes
     this.cursors = keyboard.createCursorKeys()
@@ -46,20 +61,22 @@ class MetaverseScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number) {
-    this.syncWorld(this.multiplayer.getWorld())
-    if (!this.chatFocused) this.moveLocalPlayer(delta)
-    const { player } = this
-    this.placeLabel(this.playerLabel, player)
-    this.multiplayer.setPosition(player.x, player.y)
-
+    const world = this.multiplayer.getWorld()
+    this.syncWorld(world, time)
+    const localMoving = !this.chatFocused && this.moveLocalPlayer(delta)
+    this.renderAvatar(this.local, world.self?.id, time, localMoving)
+    for (const [id, avatar] of this.remoteCharacters) {
+      this.renderAvatar(avatar, id, time, time < avatar.movingUntil)
+    }
+    const { x, y } = this.local.body
+    this.multiplayer.setPosition(x, y, this.local.facing)
     if (time < this.nextPositionUpdate) return
-    const x = Math.round(player.x)
-    const y = Math.round(player.y)
-    if (x === this.lastPosition?.x && y === this.lastPosition.y) return
+    const position = { x: Math.round(x), y: Math.round(y) }
+    if (position.x === this.lastPosition?.x && position.y === this.lastPosition.y) return
 
     this.nextPositionUpdate = time + POSITION_INTERVAL_MS
-    this.lastPosition = { x, y }
-    this.onPosition(this.lastPosition)
+    this.lastPosition = position
+    this.onPosition(position)
   }
 
   // 채팅 포커스 전환 시 이동 키 초기화
@@ -68,64 +85,104 @@ class MetaverseScene extends Phaser.Scene {
     this.input?.keyboard?.resetKeys()
   }
 
-  private moveLocalPlayer(delta: number) {
-    const { cursors, wasd, direction, player } = this
+  // 발신자별 최신 말풍선 갱신
+  showChatBubble({ senderId, text }: ChatMessage) {
+    const characters = Array.from(text.replace(/\s+/g, ' '))
+    const preview = characters.length > BUBBLE_MAX_CHARACTERS
+      ? characters.slice(0, BUBBLE_MAX_CHARACTERS - 1).join('') + '…'
+      : characters.join('')
+    this.bubbles.set(senderId, { text: preview, expiresAt: performance.now() + BUBBLE_DURATION_MS })
+  }
+
+  private moveLocalPlayer(delta: number): boolean {
+    const { cursors, wasd, direction, local } = this
     direction.set(
       Number(cursors.right.isDown || wasd.right.isDown) -
         Number(cursors.left.isDown || wasd.left.isDown),
       Number(cursors.down.isDown || wasd.down.isDown) -
         Number(cursors.up.isDown || wasd.up.isDown),
     )
-    direction.normalize().scale((MOVE_SPEED * delta) / 1000)
-    player.setPosition(
-      Phaser.Math.Clamp(player.x + direction.x, MIN_X, MAX_X),
-      Phaser.Math.Clamp(player.y + direction.y, MIN_Y, MAX_Y),
-    )
+    if (direction.lengthSq() === 0) return false
+    if (direction.x !== 0) local.facing = direction.x > 0 ? 'right' : 'left'
+    else local.facing = direction.y > 0 ? 'down' : 'up'
+    direction.normalize().scale((MOVE_SPEED * Math.min(delta, 50)) / 1000)
+    const position = moveOnPlaza(local.body, direction.x, direction.y)
+    const moved = position.x !== local.body.x || position.y !== local.body.y
+    local.body.setPosition(position.x, position.y)
+    return moved
   }
 
-  private createLabel(text: string) {
-    return this.add.text(0, 0, text, {
-      fontFamily: 'sans-serif', fontSize: '13px', color: '#111827',
-    }).setDepth(1)
+  private createAvatar(position: Position, player?: Player): Avatar {
+    const color = player?.color ?? DEFAULT_COLOR
+    const facing = player?.facing ?? 'down'
+    const body = this.add.image(position.x, position.y, avatarTexture(this, color, facing, 0))
+      .setOrigin(0.5, 0.9).setScale(2)
+    const label = this.add.text(0, 0, player?.nickname ?? '', {
+      fontFamily: 'system-ui, sans-serif', fontSize: '12px', color: '#fff7e8',
+      stroke: '#364237', strokeThickness: 3,
+    }).setOrigin(0.5, 1).setDepth(WORLD_HEIGHT + 1)
+    const bubble = this.add.text(0, 0, '', {
+      fontFamily: 'system-ui, sans-serif', fontSize: '13px', color: '#273c31', align: 'center',
+      backgroundColor: '#fff8e7', padding: { x: 8, y: 5 },
+      wordWrap: { width: 148, useAdvancedWrap: true },
+    }).setOrigin(0.5, 1).setDepth(WORLD_HEIGHT + 2).setVisible(false)
+    return { body, label, bubble, color, facing, movingUntil: 0 }
   }
 
-  private placeLabel(label: Phaser.GameObjects.Text, position: Position) {
-    const above = position.y >= LABEL_OFFSET + label.height
-    const halfWidth = label.width / 2
-    label.setOrigin(0.5, above ? 1 : 0).setPosition(
-      Phaser.Math.Clamp(position.x, halfWidth, WIDTH - halfWidth),
-      position.y + (above ? -LABEL_OFFSET : LABEL_OFFSET),
-    )
-  }
+  private renderAvatar(avatar: Avatar, id: string | undefined, time: number, moving: boolean) {
+    const { body, label, bubble, color, facing } = avatar
+    const frame = moving ? 1 + Math.floor(time / WALK_FRAME_MS) % 2 : 0
+    const key = avatarTexture(this, color, facing, frame)
+    if (body.texture.key !== key) body.setTexture(key)
+    body.setDepth(body.y)
+    const labelY = body.y < 54 ? body.y + 22 : body.y - 41
+    label.setPosition(Phaser.Math.Clamp(body.x, label.width / 2, WORLD_WIDTH - label.width / 2), labelY)
 
-  private createRemote(player: Player): RemoteCharacter {
-    return {
-      body: this.add.rectangle(player.x, player.y, PLAYER_SIZE, PLAYER_SIZE),
-      label: this.createLabel(player.nickname),
+    const notice = id ? this.bubbles.get(id) : undefined
+    if (!notice || notice.expiresAt <= performance.now()) {
+      if (id && notice) this.bubbles.delete(id)
+      bubble.setVisible(false)
+      return
     }
+
+    if (bubble.text !== notice.text) bubble.setText(notice.text)
+    const preferredY = labelY - label.height - 4
+    const bubbleY = preferredY < bubble.height ? body.y + 26 + bubble.height : preferredY
+    bubble.setPosition(Phaser.Math.Clamp(body.x, bubble.width / 2, WORLD_WIDTH - bubble.width / 2), bubbleY)
+      .setVisible(true)
   }
 
-  private syncWorld(world: World) {
+  private syncWorld(world: World, time: number) {
     if (world === this.lastWorld) return
     if (world.self !== this.lastWorld?.self) {
-      this.playerLabel.setText(world.self?.nickname ?? '')
-      this.player.setFillStyle(world.self ? Number.parseInt(world.self.color.slice(1), 16) : DEFAULT_COLOR)
-      if (world.self) this.player.setPosition(world.self.x, world.self.y)
+      if (this.lastWorld?.self) this.bubbles.delete(this.lastWorld.self.id)
+      this.local.label.setText(world.self?.nickname ?? '')
+      this.local.color = world.self?.color ?? DEFAULT_COLOR
+      if (world.self) {
+        this.local.facing = world.self.facing
+        this.local.body.setPosition(world.self.x, world.self.y)
+      }
     }
     this.lastWorld = world
 
-    for (const [id, { body, label }] of this.remoteCharacters) {
+    for (const [id, avatar] of this.remoteCharacters) {
       if (world.peers.has(id)) continue
-      body.destroy()
-      label.destroy()
+      avatar.body.destroy()
+      avatar.label.destroy()
+      avatar.bubble.destroy()
+      this.bubbles.delete(id)
       this.remoteCharacters.delete(id)
     }
     for (const [id, player] of world.peers) {
-      const character = this.remoteCharacters.get(id) ?? this.createRemote(player)
-      character.body.setPosition(player.x, player.y).setFillStyle(Number.parseInt(player.color.slice(1), 16))
-      character.label.setText(player.nickname)
-      this.placeLabel(character.label, player)
-      this.remoteCharacters.set(id, character)
+      const avatar = this.remoteCharacters.get(id) ?? this.createAvatar(player, player)
+      if (avatar.body.x !== player.x || avatar.body.y !== player.y) {
+        avatar.movingUntil = time + REMOTE_WALK_TIMEOUT_MS
+        avatar.body.setPosition(player.x, player.y)
+      }
+      avatar.color = player.color
+      avatar.facing = player.facing
+      if (avatar.label.text !== player.nickname) avatar.label.setText(player.nickname)
+      this.remoteCharacters.set(id, avatar)
     }
   }
 }
@@ -139,13 +196,15 @@ export function createMetaverseGame(
   const game = new Phaser.Game({
     type: Phaser.CANVAS,
     parent,
-    width: WIDTH,
-    height: HEIGHT,
-    backgroundColor: '#e5e7eb',
+    width: VIEW_WIDTH,
+    height: VIEW_HEIGHT,
+    backgroundColor: '#a8cb77',
+    pixelArt: true,
     scene,
   })
   return {
     destroy: () => game.destroy(true),
     setChatFocused: (focused: boolean) => scene.setChatFocused(focused),
+    showChatBubble: (message: ChatMessage) => scene.showChatBubble(message),
   }
 }
