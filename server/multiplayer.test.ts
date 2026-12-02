@@ -4,10 +4,10 @@ import { once } from 'node:events'
 import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { io, type Socket } from 'socket.io-client'
-import { createMultiplayer, type ConnectionInfo } from '../src/metaverse/createMultiplayer.ts'
+import { createMultiplayer, type ChatEntry, type ConnectionInfo } from '../src/metaverse/createMultiplayer.ts'
 import {
-  MAX_X, MAX_Y, MIN_X, MIN_Y, SERVER_MOVE_INTERVAL_MS,
-  type ClientEvents, type ServerEvents, type SessionInit,
+  CHAT_MAX_LENGTH, CHAT_SEND_INTERVAL_MS, MAX_X, MAX_Y, MIN_X, MIN_Y, SERVER_MOVE_INTERVAL_MS,
+  type ChatResult, type ClientEvents, type ServerEvents, type SessionInit,
 } from '../src/metaverse/prototypeProtocol.ts'
 
 async function waitFor(check: () => boolean, description: string) {
@@ -79,6 +79,7 @@ test('two sessions exchange final coordinates and resync after leave and server 
     'disconnected sessions cleared')
   assert.equal(first.getWorld().peers.size, 0)
   assert.equal(connection.get('first')?.count, 0)
+  assert.equal(await first.sendChat('오프라인 메시지'), 'disconnected')
   await startServer(t, Number(new URL(url).port))
   await waitFor(() => connection.get('first')?.count === 2 &&
     connection.get('refreshed')?.count === 2, 'automatic reconnection and snapshot')
@@ -87,6 +88,66 @@ test('two sessions exchange final coordinates and resync after leave and server 
   refreshed.setPosition(285, 186)
   await waitFor(() => first.getWorld().peers.get(refreshed.getWorld().self!.id)?.x === 285,
     'movement after reconnect')
+})
+
+test('shared chat delivers Korean text with server identity and presence notices', { timeout: 10000 }, async (t) => {
+  const { url } = await startServer(t)
+  const firstEntries: ChatEntry[] = []
+  const secondEntries: ChatEntry[] = []
+  const first = createMultiplayer(url, () => {}, (entry) => firstEntries.push(entry))
+  t.after(() => first.destroy())
+  await waitFor(() => first.getWorld().self !== null, 'first chat session')
+  const second = createMultiplayer(url, () => {}, (entry) => secondEntries.push(entry))
+  t.after(() => second.destroy())
+  await waitFor(() => second.getWorld().self !== null && firstEntries.some((entry) => entry.kind === 'join'),
+    'second chat session and join notice')
+  assert.equal(await first.sendChat('   '), 'invalid')
+  assert.equal(await first.sendChat('가'.repeat(CHAT_MAX_LENGTH + 1)), 'invalid')
+  assert.equal(await first.sendChat('  안녕하세요  '), 'sent')
+  assert.equal(await second.sendChat('반가워요'), 'sent')
+  await waitFor(() => firstEntries.filter((entry) => entry.kind === 'message').length === 2 &&
+    secondEntries.filter((entry) => entry.kind === 'message').length === 2, 'messages on both clients')
+
+  for (const [entries, own] of [[firstEntries, true], [secondEntries, false]] as const) {
+    const message = entries.find((entry) => entry.kind === 'message' && entry.text === '안녕하세요')
+    assert.ok(message?.kind === 'message')
+    assert.equal(message.own, own)
+    assert.equal(message.nickname, first.getWorld().self?.nickname)
+  }
+
+  const nickname = second.getWorld().self?.nickname
+  second.destroy()
+  await waitFor(() => firstEntries.some((entry) => entry.kind === 'leave' && entry.nickname === nickname),
+    'leave notice with nickname')
+})
+
+test('chat rejects invalid payloads and rapid sends and ignores claimed sender', { timeout: 10000 }, async (t) => {
+  const { url } = await startServer(t)
+  const raw: Socket<ServerEvents, {
+    'chat:send': (payload: unknown, acknowledge: (result: ChatResult) => void) => void
+  }> = io(url)
+  t.after(() => raw.disconnect())
+  const init = await new Promise<SessionInit>((resolve) => raw.once('session:init', resolve))
+  const messages: ChatEntry[] = []
+  const observer = createMultiplayer(url, () => {}, (entry) => messages.push(entry))
+  t.after(() => observer.destroy())
+  await waitFor(() => observer.getWorld().self !== null, 'chat observer connected')
+
+  const send = (payload: unknown) => raw.timeout(1000).emitWithAck('chat:send', payload)
+  for (const payload of [null, { text: 123 }, { text: ' ' }, { text: '가'.repeat(CHAT_MAX_LENGTH + 1) }]) {
+    assert.equal(await send(payload), 'invalid')
+    await delay(CHAT_SEND_INTERVAL_MS + 25)
+  }
+  const valid = send({ text: '정상 메시지', senderId: observer.getWorld().self?.id, nickname: '가짜' })
+  const rapid = send({ text: '빠른 재전송' })
+  assert.deepEqual(await Promise.all([valid, rapid]), ['sent', 'rate-limited'])
+  await waitFor(() => messages.some((entry) => entry.kind === 'message'), 'valid chat received')
+  assert.equal(messages.length, 1)
+  const [message] = messages
+  assert.ok(message.kind === 'message')
+  assert.equal(message.senderId, init.self.id)
+  assert.equal(message.nickname, init.self.nickname)
+  assert.equal(message.text, '정상 메시지')
 })
 
 test('server validates movement bounds and rate and binds updates to sender', { timeout: 10000 }, async (t) => {

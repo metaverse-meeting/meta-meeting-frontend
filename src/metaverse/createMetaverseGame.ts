@@ -23,6 +23,7 @@ class MetaverseScene extends Phaser.Scene {
   private readonly direction = new Phaser.Math.Vector2()
   private lastPosition?: Position
   private nextPositionUpdate = 0
+  private chatFocused = false
 
   constructor(onPosition: (position: Position) => void, multiplayer: Multiplayer) {
     super('metaverse')
@@ -46,6 +47,28 @@ class MetaverseScene extends Phaser.Scene {
 
   update(time: number, delta: number) {
     this.syncWorld(this.multiplayer.getWorld())
+    if (!this.chatFocused) this.moveLocalPlayer(delta)
+    const { player } = this
+    this.placeLabel(this.playerLabel, player)
+    this.multiplayer.setPosition(player.x, player.y)
+
+    if (time < this.nextPositionUpdate) return
+    const x = Math.round(player.x)
+    const y = Math.round(player.y)
+    if (x === this.lastPosition?.x && y === this.lastPosition.y) return
+
+    this.nextPositionUpdate = time + POSITION_INTERVAL_MS
+    this.lastPosition = { x, y }
+    this.onPosition(this.lastPosition)
+  }
+
+  // 채팅 포커스 전환 시 이동 키 초기화
+  setChatFocused(focused: boolean) {
+    this.chatFocused = focused
+    this.input?.keyboard?.resetKeys()
+  }
+
+  private moveLocalPlayer(delta: number) {
     const { cursors, wasd, direction, player } = this
     direction.set(
       Number(cursors.right.isDown || wasd.right.isDown) -
@@ -58,17 +81,6 @@ class MetaverseScene extends Phaser.Scene {
       Phaser.Math.Clamp(player.x + direction.x, MIN_X, MAX_X),
       Phaser.Math.Clamp(player.y + direction.y, MIN_Y, MAX_Y),
     )
-    this.placeLabel(this.playerLabel, player)
-    this.multiplayer.setPosition(player.x, player.y)
-
-    if (time < this.nextPositionUpdate) return
-    const x = Math.round(player.x)
-    const y = Math.round(player.y)
-    if (x === this.lastPosition?.x && y === this.lastPosition.y) return
-
-    this.nextPositionUpdate = time + POSITION_INTERVAL_MS
-    this.lastPosition = { x, y }
-    this.onPosition(this.lastPosition)
   }
 
   private createLabel(text: string) {
@@ -123,12 +135,17 @@ export function createMetaverseGame(
   onPosition: (position: Position) => void,
   multiplayer: Multiplayer,
 ) {
-  return new Phaser.Game({
+  const scene = new MetaverseScene(onPosition, multiplayer)
+  const game = new Phaser.Game({
     type: Phaser.CANVAS,
     parent,
     width: WIDTH,
     height: HEIGHT,
     backgroundColor: '#e5e7eb',
-    scene: new MetaverseScene(onPosition, multiplayer),
+    scene,
   })
+  return {
+    destroy: () => game.destroy(true),
+    setChatFocused: (focused: boolean) => scene.setChatFocused(focused),
+  }
 }

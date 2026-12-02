@@ -1,16 +1,24 @@
 import { io, type Socket } from 'socket.io-client'
 import {
-  isPlayer, isPlayerId, isPosition, isSessionInit, POSITION_SEND_INTERVAL_MS,
-  type ClientEvents, type Player, type Position, type ServerEvents,
+  isChatMessage, isPlayer, isPlayerId, isPosition, isSessionInit, POSITION_SEND_INTERVAL_MS, readChatText,
+  type ChatMessage, type ChatResult, type ClientEvents, type Player, type Position, type ServerEvents,
 } from './prototypeProtocol.ts'
 
 const ACK_TIMEOUT_MS = 250
+const CHAT_ACK_TIMEOUT_MS = 2000
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected'
 export type ConnectionInfo = { status: ConnectionStatus; count: number }
 export type World = { self: Player | null; peers: ReadonlyMap<string, Player> }
+export type ChatEntry =
+  | (ChatMessage & { kind: 'message'; own: boolean })
+  | { kind: 'join' | 'leave'; id: string; nickname: string }
 
-export function createMultiplayer(serverUrl: string, onConnection: (info: ConnectionInfo) => void) {
+export function createMultiplayer(
+  serverUrl: string,
+  onConnection: (info: ConnectionInfo) => void,
+  onChatEntry?: (entry: ChatEntry) => void,
+) {
   const socket: Socket<ServerEvents, ClientEvents> = io(serverUrl, {
     autoConnect: false,
     closeOnBeforeunload: true,
@@ -48,8 +56,10 @@ export function createMultiplayer(serverUrl: string, onConnection: (info: Connec
 
   socket.on('player:join', (player) => {
     if (!world.self || !isPlayer(player) || player.id === world.self.id) return
+    const alreadyPresent = world.peers.has(player.id)
     world = { ...world, peers: new Map(world.peers).set(player.id, player) }
     report('connected')
+    if (!alreadyPresent) onChatEntry?.({ kind: 'join', id: `join:${player.id}`, nickname: player.nickname })
   })
 
   socket.on('player:moved', (position) => {
@@ -62,11 +72,19 @@ export function createMultiplayer(serverUrl: string, onConnection: (info: Connec
   })
 
   socket.on('player:leave', (player) => {
-    if (!isPlayerId(player) || !world.peers.has(player.id)) return
+    if (!isPlayerId(player)) return
+    const departing = world.peers.get(player.id)
+    if (!departing) return
     const peers = new Map(world.peers)
     peers.delete(player.id)
     world = { ...world, peers }
     report('connected')
+    onChatEntry?.({ kind: 'leave', id: `leave:${player.id}`, nickname: departing.nickname })
+  })
+
+  socket.on('chat:message', (message) => {
+    if (!world.self || !isChatMessage(message)) return
+    onChatEntry?.({ ...message, kind: 'message', own: message.senderId === world.self.id })
   })
 
   socket.on('disconnect', () => reset('disconnected'))
@@ -81,7 +99,6 @@ export function createMultiplayer(serverUrl: string, onConnection: (info: Connec
     const now = performance.now()
     if (now - lastSentAt < POSITION_SEND_INTERVAL_MS - 1) return
 
-    // Keep only the newest sample and retry it if the transport drops it.
     pending = true
     lastSentAt = now
     socket.volatile.timeout(ACK_TIMEOUT_MS).emit('player:move', position, (error, accepted) => {
@@ -91,10 +108,32 @@ export function createMultiplayer(serverUrl: string, onConnection: (info: Connec
     })
   }, POSITION_SEND_INTERVAL_MS)
 
+  // 채팅 전송 및 확인 응답 처리
+  async function sendChat(draft: string): Promise<ChatResult> {
+    if (!world.self || !socket.connected) return 'disconnected'
+    const text = readChatText({ text: draft })
+    if (text === null) return 'invalid'
+    try {
+      const result = await socket.volatile.timeout(CHAT_ACK_TIMEOUT_MS).emitWithAck('chat:send', { text })
+      switch (result) {
+        case 'sent':
+        case 'invalid':
+        case 'rate-limited':
+        case 'disconnected':
+          return result
+        default:
+          return 'unconfirmed'
+      }
+    } catch {
+      return socket.connected ? 'unconfirmed' : 'disconnected'
+    }
+  }
+
   report('connecting')
   socket.connect()
 
   return {
+    sendChat,
     getWorld: () => world,
     setPosition(x: number, y: number) {
       if (world.self && (latest?.x !== x || latest.y !== y)) latest = { x, y }

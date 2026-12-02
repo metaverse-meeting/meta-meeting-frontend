@@ -16,3 +16,63 @@ h1 {
 canvas {
   display: block;
 }
+
+.metaverse-layout {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.chat-panel {
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  min-width: 220px;
+  height: 500px;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid #d1d5db;
+}
+
+.chat-panel h2 {
+  margin: 0 0 8px;
+}
+
+.chat-log {
+  flex: 1;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.chat-log ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-log li {
+  margin-bottom: 6px;
+  padding: 6px;
+  background: #f3f4f6;
+}
+
+.chat-log .chat-own {
+  background: #dbeafe;
+  text-align: right;
+}
+
+.chat-log .chat-notice {
+  color: #4b5563;
+  text-align: center;
+}
+
+.chat-form {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.chat-form input {
+  flex: 1;
+  min-width: 0;
+}
