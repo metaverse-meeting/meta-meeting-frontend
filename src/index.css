@@ -1,0 +1,18 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  color: #111827;
+  background: #fff;
+}
+
+main {
+  padding: 24px;
+}
+
+h1 {
+  margin-top: 0;
+}
+
+canvas {
+  display: block;
+}
