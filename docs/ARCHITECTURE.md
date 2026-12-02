@@ -40,13 +40,13 @@
 | 게임 엔진 | Phaser 3.90.0 |
 | 린트 | ESLint 10.16.0 |
 
-### 프로토타입 도입 예정
+### 프로토타입 임시 서버
 
 | 구분             | 기술             |
 | ---------------- | ---------------- |
 | Temporary Server | Node.js          |
-| Real-time Server | Socket.IO        |
-| Real-time Client | Socket.IO Client |
+| Real-time Server | Socket.IO 4.8.4  |
+| Real-time Client | Socket.IO Client 4.8.4 |
 | Data Storage     | In-memory        |
 
 임시 서버는 기술 검증을 위한 서버이며 실제 백엔드 기술 스택을 확정하는 것이 아니다.
@@ -92,7 +92,7 @@ API 응답, 실시간 이벤트 및 컴포넌트 인터페이스의 타입 안�
 
 ### Socket.IO
 
-프로토타입에서 다중 사용자 연결, 이벤트 기반 통신, 재접속 및 방 단위 이벤트 전달을 구현하기 위해 도입할 예정이다.
+프로토타입에서 다중 사용자 연결, 이벤트 기반 통신 및 재접속을 구현한다. 방 단위 이벤트 전달은 이후 단계에서 검토한다.
 
 실제 백엔드가 Socket.IO를 지원하지 않는 경우 통신 방식을 재검토한다.
 
@@ -138,9 +138,10 @@ REST API 기반 서버 데이터 조회, 캐싱 및 갱신이 필요한 시점�
 ### 현재 구현 범위
 
 - `src/main.tsx`가 React를 StrictMode로 실행한다. `src/App.tsx`에서 Phaser 생성과 정리, 조작 안내와 좌표 표시를 담당한다.
-- `src/metaverse/createMetaverseGame.ts`에 게임 설정과 단일 로컬 캐릭터 씬이 있다. 씬은 Canvas 렌더링, 키보드 입력, 이동과 맵 경계를 담당하며 React에 표시용 좌표를 최대 초당 10회 전달한다.
-- 목표 구조의 브리지는 현재 `createMetaverseGame(parent, onPosition)` 호출과 좌표 콜백으로 구성된다. 별도 `src/game/`, `src/shared/socket/`, `server/` 디렉터리는 아직 없다.
-- 원격 캐릭터, Socket.IO와 임시 서버, REST 연동, 라우팅, 공유 상태 라이브러리, 테스트 러너는 도입 전이다.
+- `src/metaverse/createMetaverseGame.ts`의 씬은 로컬·원격 캐릭터와 닉네임을 그린다. 키보드 입력, 로컬 이동과 맵 경계를 처리하며 React에 표시용 좌표를 최대 초당 10회 전달한다.
+- `src/metaverse/createMultiplayer.ts`가 Socket.IO 연결과 사용자 목록을 관리한다. 씬은 준비된 이후 최신 목록을 읽으므로 초기 스냅샷과 씬 생성 순서에 의존하지 않는다.
+- `server/index.ts`가 접속자와 좌표를 메모리에서 관리한다. 서버와 씬은 `src/metaverse/prototypeProtocol.ts`의 좌표 기준과 이벤트 타입을 공유한다.
+- 목표 구조의 서비스 UI, REST 연동, 라우팅 및 공유 상태 라이브러리는 이후 단계에 해당한다.
 
 ## 5. React 담당 영역
 
@@ -241,7 +242,7 @@ REST API가 구현되는 시점에 TanStack Query 도입을 검토한다.
 6. 동일한 공간의 다른 사용자에게 좌표 변경을 전달한다.
 7. 각 클라이언트의 Phaser가 원격 캐릭터 위치를 갱신한다.
 
-초기 좌표 전송 빈도는 초당 15~20회 이하를 목표로 한다.
+브라우저는 최신 위치를 67ms 주기로 확인해 약 초당 15회 이하로 전송한다. 서버는 연결별 50ms 간격을 적용한다. 끊긴 동안 좌표 이벤트를 쌓지 않으며, 확인 응답을 받지 못하면 다음에 보낼 수 있을 때 최신 좌표를 다시 보낸다. 이동을 멈춰도 최종 위치가 이 경로로 전달된다.
 
 자신의 캐릭터는 서버 응답을 기다리지 않고 즉시 이동한다.
 
@@ -308,11 +309,11 @@ REST API가 구현되는 시점에 TanStack Query 도입을 검토한다.
 
 ## 12. 임시 서버
 
-프로토타입용 서버는 프로젝트 루트의 server/ 폴더에서 관리할 예정이다.
+프로토타입용 서버는 프로젝트 루트의 `server/` 폴더에서 관리한다.
 
 - Node.js 기반
 - Socket.IO 활용
-- 메모리 기반 사용자 및 방 정보 관리
+- 메모리 기반 사용자 및 좌표 관리
 - 데이터베이스 미사용
 - 실제 인증 미사용
 - 프로토타입 전용 데이터 사용
@@ -327,7 +328,7 @@ REST API가 구현되는 시점에 TanStack Query 도입을 검토한다.
 
 프론트엔드에서 사용하는 임시 실시간 서버 주소는 환경변수로 관리한다.
 
-실제 변수명 및 기본값은 서버 구현 과정에서 확정한다.
+`VITE_PROTOTYPE_SOCKET_URL`은 브라우저가 사용할 서버 주소다. `PROTOTYPE_PORT`와 `PROTOTYPE_CLIENT_ORIGINS`은 로컬 서버 포트와 허용할 브라우저 오리진을 설정한다. 기본값과 예시는 `.env.example`에 있다.
 
 .env.example에는 실행에 필요한 변수명과 예시 값만 기록한다.
 
@@ -340,6 +341,7 @@ VITE\_ 접두사가 붙은 환경변수는 클라이언트에 노출될 수 있�
 - TypeScript 타입 검사
 - ESLint
 - Vite 빌드
+- `npm test`로 실제 Socket.IO 서버와 두 클라이언트 간 접속, 위치 교환, 재접속, 좌표 및 빈도 검증
 
 ### 프로토타입 테스트
 
