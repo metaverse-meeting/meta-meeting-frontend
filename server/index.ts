@@ -1,7 +1,8 @@
 import { createServer } from 'node:http'
+import { randomUUID } from 'node:crypto'
 import { Server } from 'socket.io'
 import {
-  HEIGHT, SERVER_MOVE_INTERVAL_MS, WIDTH, isPosition,
+  CHAT_SEND_INTERVAL_MS, HEIGHT, SERVER_MOVE_INTERVAL_MS, WIDTH, isPosition, readChatText,
   type ClientEvents, type Player, type ServerEvents,
 } from '../src/metaverse/prototypeProtocol.ts'
 
@@ -30,7 +31,6 @@ let nextPlayerNumber = 1
 
 io.on('connection', (socket) => {
   const number = nextPlayerNumber++
-  // Start at the center and give nearby connections distinct spawn points.
   const centerSlot = (SPAWN_COLUMNS * SPAWN_ROWS - 1) / 2
   const slot = (centerSlot + number - 1) % (SPAWN_COLUMNS * SPAWN_ROWS)
   const player: Player = {
@@ -60,6 +60,26 @@ io.on('connection', (socket) => {
       socket.broadcast.emit('player:moved', { id: player.id, x: player.x, y: player.y })
     }
     if (typeof acknowledge === 'function') acknowledge(accepted)
+  })
+
+  let lastChatAt = -Infinity
+  // 발신자 확인 및 채팅 브로드캐스트
+  socket.on('chat:send', (payload, acknowledge) => {
+    if (typeof acknowledge !== 'function') return
+    if (players.get(socket.id) !== player) return acknowledge('disconnected')
+    const now = performance.now()
+    if (now - lastChatAt < CHAT_SEND_INTERVAL_MS) return acknowledge('rate-limited')
+    lastChatAt = now
+    const text = readChatText(payload)
+    if (text === null) return acknowledge('invalid')
+
+    io.emit('chat:message', {
+      id: randomUUID(),
+      senderId: player.id,
+      nickname: player.nickname,
+      text,
+    })
+    acknowledge('sent')
   })
 
   socket.on('disconnect', () => {

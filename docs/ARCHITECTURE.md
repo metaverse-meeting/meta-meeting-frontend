@@ -140,8 +140,9 @@ REST API 기반 서버 데이터 조회, 캐싱 및 갱신이 필요한 시점�
 - `src/main.tsx`가 React를 StrictMode로 실행한다. `src/App.tsx`에서 Phaser 생성과 정리, 조작 안내와 좌표 표시를 담당한다.
 - `src/metaverse/createMetaverseGame.ts`의 씬은 로컬·원격 캐릭터와 닉네임을 그린다. 키보드 입력, 로컬 이동과 맵 경계를 처리하며 React에 표시용 좌표를 최대 초당 10회 전달한다.
 - `src/metaverse/createMultiplayer.ts`가 Socket.IO 연결과 사용자 목록을 관리한다. 씬은 준비된 이후 최신 목록을 읽으므로 초기 스냅샷과 씬 생성 순서에 의존하지 않는다.
+- `src/chat/ChatPanel.tsx`는 채팅 입력, 목록, 자동 스크롤과 전송 상태를 표시한다. 채팅도 `createMultiplayer.ts`의 Socket.IO 연결을 사용하며, 채팅 폼의 포커스가 이동하면 씬의 키 상태를 초기화한다.
 - `server/index.ts`가 접속자와 좌표를 메모리에서 관리한다. 서버와 씬은 `src/metaverse/prototypeProtocol.ts`의 좌표 기준과 이벤트 타입을 공유한다.
-- 목표 구조의 서비스 UI, REST 연동, 라우팅 및 공유 상태 라이브러리는 이후 단계에 해당한다.
+- REST 연동, 라우팅 및 공유 상태 라이브러리는 이후 단계에 해당한다.
 
 ## 5. React 담당 영역
 
@@ -314,6 +315,8 @@ REST API가 구현되는 시점에 TanStack Query 도입을 검토한다.
 - Node.js 기반
 - Socket.IO 활용
 - 메모리 기반 사용자 및 좌표 관리
+- 하나의 공유 공간으로 채팅 전달, 연결별 750ms 전송 간격 적용
+- 채팅 이력은 탭에 최근 100개 항목만 유지
 - 데이터베이스 미사용
 - 실제 인증 미사용
 - 프로토타입 전용 데이터 사용
@@ -342,6 +345,7 @@ VITE\_ 접두사가 붙은 환경변수는 클라이언트에 노출될 수 있�
 - ESLint
 - Vite 빌드
 - `npm test`로 실제 Socket.IO 서버와 두 클라이언트 간 접속, 위치 교환, 재접속, 좌표 및 빈도 검증
+- 같은 테스트에서 한글 메시지, 발신자 및 입퇴장 표시 데이터, 빈 본문·길이·타입·채팅 속도 제한 검증
 
 ### 프로토타입 테스트
 
