@@ -21,7 +21,6 @@ export function createMultiplayer(
 ) {
   const socket: Socket<ServerEvents, ClientEvents> = io(serverUrl, {
     autoConnect: false,
-    closeOnBeforeunload: true,
     forceNew: true,
   })
   let world: World = { self: null, peers: new Map() }
@@ -134,6 +133,13 @@ export function createMultiplayer(
 
   return {
     sendChat,
+    disconnect() {
+      socket.disconnect()
+    },
+    reconnect() {
+      report('connecting')
+      socket.connect()
+    },
     getWorld: () => world,
     setPosition(x: number, y: number, facing: Facing = 'down') {
       if (world.self && (latest?.x !== x || latest.y !== y || latest.facing !== facing)) latest = { x, y, facing }

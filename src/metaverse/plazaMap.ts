@@ -4,8 +4,6 @@ type Obstacle = Rect & { kind: 'house' | 'tree' | 'fountain' | 'bench'; color?: 
 
 export const WORLD_WIDTH = 1152
 export const WORLD_HEIGHT = 768
-export const VIEW_WIDTH = 800
-export const VIEW_HEIGHT = 500
 export const FOOT_RADIUS = 9
 export const MIN_X = FOOT_RADIUS
 export const MIN_Y = FOOT_RADIUS

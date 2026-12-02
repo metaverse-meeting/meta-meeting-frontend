@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import type { Multiplayer, World } from './createMultiplayer'
-import { START_POSITIONS, VIEW_HEIGHT, VIEW_WIDTH, WORLD_HEIGHT, WORLD_WIDTH, moveOnPlaza } from './plazaMap'
+import { START_POSITIONS, WORLD_HEIGHT, WORLD_WIDTH, moveOnPlaza } from './plazaMap'
 import { avatarTexture, renderPlaza } from './plazaArt'
 import type { ChatMessage, Facing, Player, Position } from './prototypeProtocol'
 
@@ -47,7 +47,11 @@ class MetaverseScene extends Phaser.Scene {
     const camera = this.cameras.main
     camera.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT)
     camera.startFollow(this.local.body, true)
-    camera.setFollowOffset(0, 72)
+    this.resizeCamera(this.scale.gameSize)
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.resizeCamera, this)
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.scale.off(Phaser.Scale.Events.RESIZE, this.resizeCamera, this)
+    })
 
     const keyboard = this.input.keyboard!
     const { W, A, S, D } = Phaser.Input.Keyboard.KeyCodes
@@ -58,6 +62,13 @@ class MetaverseScene extends Phaser.Scene {
       left: keyboard.addKey(A),
       right: keyboard.addKey(D),
     }
+  }
+
+  // 뷰포트 크기와 픽셀 배율에 맞춘 카메라 설정
+  private resizeCamera({ width, height }: Phaser.Structs.Size) {
+    const zoom = Math.max(1, Math.ceil(Math.max(width / WORLD_WIDTH, height / WORLD_HEIGHT) * 2) / 2)
+    this.cameras.main.setSize(width, height).setZoom(zoom)
+      .setFollowOffset(0, Math.min(72, height / zoom / 6))
   }
 
   update(time: number, delta: number) {
@@ -196,8 +207,11 @@ export function createMetaverseGame(
   const game = new Phaser.Game({
     type: Phaser.CANVAS,
     parent,
-    width: VIEW_WIDTH,
-    height: VIEW_HEIGHT,
+    scale: {
+      mode: Phaser.Scale.RESIZE,
+      width: '100%',
+      height: '100%',
+    },
     backgroundColor: '#a8cb77',
     pixelArt: true,
     scene,
