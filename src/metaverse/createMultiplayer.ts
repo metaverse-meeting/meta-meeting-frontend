@@ -8,11 +8,20 @@ const ACK_TIMEOUT_MS = 250
 const CHAT_ACK_TIMEOUT_MS = 2000
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected'
-export type ConnectionInfo = { status: ConnectionStatus; count: number }
+export type ConnectionInfo = { status: ConnectionStatus; count: number; message?: string }
 export type World = { self: Player | null; peers: ReadonlyMap<string, Player> }
 export type ChatEntry =
   | (ChatMessage & { kind: 'message'; own: boolean })
   | { kind: 'join' | 'leave'; id: string; nickname: string }
+
+export type Multiplayer = {
+  sendChat(draft: string): Promise<ChatResult>
+  disconnect(): void
+  reconnect(): void
+  getWorld(): World
+  setPosition(x: number, y: number, facing: Facing, moving: boolean): void
+  destroy(): void
+}
 
 export function createMultiplayer(
   serverUrl: string,
@@ -153,5 +162,3 @@ export function createMultiplayer(
     },
   }
 }
-
-export type Multiplayer = ReturnType<typeof createMultiplayer>
