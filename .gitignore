@@ -26,6 +26,7 @@ dist-ssr
 # Local AI agent configuration
 AGENTS.md
 .ai/
+/docs/backend/
 
 # Environment variables
 .env
