@@ -1,6 +1,8 @@
 export type Position = { x: number; y: number }
 export type Rect = Position & { width: number; height: number }
-type Obstacle = Rect & { kind: 'house' | 'tree' | 'fountain' | 'bench'; color?: string }
+export type Obstacle = Rect & { kind: 'house' | 'tree' | 'fountain' | 'bench'; color?: string }
+
+export type MapGeometry = { width: number; height: number; obstacles: readonly Obstacle[] }
 
 export const WORLD_WIDTH = 1152
 export const WORLD_HEIGHT = 768
@@ -52,24 +54,26 @@ export const START_POSITIONS: readonly Position[] = [
   ...[452, 488, 524, 560, 596, 632, 668, 704].map((x) => ({ x, y: 303 })),
 ]
 
+const PLAZA_GEOMETRY = { width: WORLD_WIDTH, height: WORLD_HEIGHT, obstacles: OBSTACLES }
+
 // 공유 발밑 충돌 판정
-export function canStand(x: number, y: number): boolean {
-  return x >= MIN_X && x <= MAX_X && y >= MIN_Y && y <= MAX_Y &&
-    !OBSTACLES.some((rect) =>
+export function canStand(x: number, y: number, map: MapGeometry = PLAZA_GEOMETRY): boolean {
+  return x >= MIN_X && x <= map.width - FOOT_RADIUS && y >= MIN_Y && y <= map.height - FOOT_RADIUS &&
+    !map.obstacles.some((rect) =>
       x + FOOT_RADIUS > rect.x && x - FOOT_RADIUS < rect.x + rect.width &&
       y + FOOT_RADIUS > rect.y && y - FOOT_RADIUS < rect.y + rect.height,
     )
 }
 
 // 장애물 모서리를 따라 미끄러지는 축별 이동
-export function moveOnPlaza(position: Position, dx: number, dy: number): Position {
+export function moveOnPlaza(position: Position, dx: number, dy: number, map: MapGeometry = PLAZA_GEOMETRY): Position {
   let { x, y } = position
   const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 4))
   for (let step = 0; step < steps; step++) {
-    const nextX = Math.max(MIN_X, Math.min(MAX_X, x + dx / steps))
-    if (canStand(nextX, y)) x = nextX
-    const nextY = Math.max(MIN_Y, Math.min(MAX_Y, y + dy / steps))
-    if (canStand(x, nextY)) y = nextY
+    const nextX = Math.max(MIN_X, Math.min(map.width - FOOT_RADIUS, x + dx / steps))
+    if (canStand(nextX, y, map)) x = nextX
+    const nextY = Math.max(MIN_Y, Math.min(map.height - FOOT_RADIUS, y + dy / steps))
+    if (canStand(x, nextY, map)) y = nextY
   }
   return { x, y }
 }

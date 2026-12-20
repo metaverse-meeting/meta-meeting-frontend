@@ -3,6 +3,7 @@ import { ChatPanel } from './chat/ChatPanel'
 import { createMetaverseGame } from './metaverse/createMetaverseGame'
 import { createMultiplayer, type ChatEntry, type ConnectionInfo, type Multiplayer } from './metaverse/createMultiplayer'
 import { createStompMultiplayer } from './metaverse/createStompMultiplayer'
+import { SPACES, type SpaceKey, type Interaction } from './metaverse/spaces'
 import type { Position } from './metaverse/prototypeProtocol'
 
 const SERVER_URL = import.meta.env.VITE_PROTOTYPE_SOCKET_URL || 'http://127.0.0.1:3001'
@@ -20,6 +21,11 @@ function App() {
   const game = useRef<ReturnType<typeof createMetaverseGame>>(null)
   const multiplayer = useRef<Multiplayer>(null)
   const chatFocused = useRef(false)
+  const activeSpace = useRef<SpaceKey>('plaza')
+  const dialogOpen = useRef(false)
+  const [space, setSpace] = useState<SpaceKey>('plaza')
+  const [target, setTarget] = useState<Interaction>()
+  const [dialog, setDialog] = useState<{ name: string; description: string }>()
   const [position, setPosition] = useState<Position | null>(null)
   const [connection, setConnection] = useState<ConnectionInfo>({ status: 'connecting', count: 0 })
   const [chat, setChat] = useState<ChatEntry[]>([])
@@ -37,6 +43,7 @@ function App() {
     // StrictMode 중복 초기화 방지
     const frame = requestAnimationFrame(() => {
       const onChatEntry = (entry: ChatEntry) => {
+        if (activeSpace.current !== 'plaza') return
         setChat((current) => [...current.slice(1 - CHAT_ENTRY_LIMIT), entry])
         if (entry.kind === 'message') game.current?.showChatBubble(entry)
       }
@@ -51,14 +58,35 @@ function App() {
         : createMultiplayer(SERVER_URL, setConnection, onChatEntry)
       game.current = createMetaverseGame(host, (nextPosition) => {
         if (SHOW_COORDINATES && !disposed) setPosition(nextPosition)
-      }, multiplayer.current)
-      game.current.setChatFocused(chatFocused.current)
+      }, multiplayer.current, USE_STOMP ? undefined : {
+        onTarget: setTarget,
+        onInteract: (interaction) => {
+          if (interaction.kind === 'portal') {
+            activeSpace.current = interaction.destination
+            if (interaction.destination === 'plaza') multiplayer.current?.reconnect()
+            else multiplayer.current?.disconnect()
+            game.current?.enterSpace(interaction.destination)
+            chatFocused.current = false
+            setSpace(interaction.destination)
+            focusGame()
+          } else {
+            dialogOpen.current = true
+            game.current?.setChatFocused(true)
+            setDialog(interaction)
+          }
+        },
+      })
+      if (activeSpace.current !== 'plaza') {
+        multiplayer.current.disconnect()
+        game.current.enterSpace(activeSpace.current)
+      }
+      game.current.setChatFocused(chatFocused.current || dialogOpen.current)
     })
 
     // 페이지 이탈 시 연결 종료 및 뒤로가기 캐시 복원
     const disconnect = () => multiplayer.current?.disconnect()
     const reconnect = (event: PageTransitionEvent) => {
-      if (event.persisted) multiplayer.current?.reconnect()
+      if (event.persisted && activeSpace.current === 'plaza') multiplayer.current?.reconnect()
     }
     window.addEventListener('pagehide', disconnect)
     window.addEventListener('pageshow', reconnect)
@@ -81,13 +109,17 @@ function App() {
         className="plaza-game"
         ref={gameHost}
         tabIndex={0}
-        aria-label="공용 광장 게임. 방향키 또는 WASD로 이동, Enter로 채팅."
+        aria-label={SPACES[space].name + ' 게임. 방향키 또는 WASD로 이동.'}
         onPointerDown={focusGame}
       />
       <header className="plaza-info">
-        <h1>공용 광장</h1>
-        <p role="status">서버 {STATUS_LABEL[connection.status]} · 접속 인원 {connection.count}명</p>
-        {connection.message && <p role="alert">{connection.message}</p>}
+        <h1>{SPACES[space].name}</h1>
+        {space === 'plaza' ? (
+          <>
+            <p role="status">서버 {STATUS_LABEL[connection.status]} · 접속 인원 {connection.count}명</p>
+            {connection.message && <p role="alert">{connection.message}</p>}
+          </>
+        ) : <p role="status">로컬 시연 · 대학 공간</p>}
         {SHOW_COORDINATES && position && <p>좌표 X {position.x}, Y {position.y}</p>}
       </header>
       {USE_STOMP && (
@@ -105,16 +137,31 @@ function App() {
           <button type="submit">연결</button>
         </form>
       )}
-      <ChatPanel
+      {target && !dialog && <p className="interaction-hint"><kbd>E</kbd> {target.name}</p>}
+      {dialog && (
+        <dialog aria-labelledby="interaction-title" ref={(element) => {
+          if (element && !element.open) element.showModal()
+        }} onClose={() => {
+          dialogOpen.current = false
+          setDialog(undefined)
+          game.current?.setChatFocused(false)
+          focusGame()
+        }}>
+          <h2 id="interaction-title">{dialog.name}</h2>
+          <p>{dialog.description}</p>
+          <form method="dialog"><button type="submit">닫기</button></form>
+        </dialog>
+      )}
+      {space === 'plaza' && <ChatPanel
         connected={connection.status === 'connected'}
         entries={chat}
         onSend={(draft) => multiplayer.current?.sendChat(draft) ?? Promise.resolve('disconnected')}
         onReturnToGame={focusGame}
         onFocusChange={(focused) => {
           chatFocused.current = focused
-          game.current?.setChatFocused(focused)
+          game.current?.setChatFocused(focused || dialogOpen.current)
         }}
-      />
+      />}
     </main>
   )
 }

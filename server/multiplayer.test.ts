@@ -1,3 +1,4 @@
+import { SPACES, findInteraction } from '../src/metaverse/spaces.ts'
 import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
@@ -177,6 +178,27 @@ test('server validates movement bounds and rate and binds updates to sender', { 
   assert.deepEqual(await Promise.all([valid, burst]), [true, false])
   await waitFor(() => observer.getWorld().peers.get(init.self.id)?.x === MIN_X, 'sender moved')
   assert.notEqual(observer.getWorld().self?.x, MIN_X)
+})
+
+test('all university portals have reachable interaction points and return to plaza', () => {
+  const gates = SPACES.plaza.interactions
+  assert.equal(gates.length, 7)
+  assert.equal(new Set(gates.map((gate) => gate.id)).size, 7)
+  for (const gate of gates) {
+    assert.equal(gate.kind, 'portal')
+    if (gate.kind !== 'portal') continue
+    assert.ok(canStand(gate.x, gate.y, SPACES.plaza), gate.id)
+    assert.equal(findInteraction(gates, gate), gate)
+    const campus = SPACES[gate.destination]
+    assert.ok(canStand(campus.spawn.x, campus.spawn.y, campus))
+    assert.ok(campus.interactions.some((target) => target.kind === 'portal' && target.destination === 'plaza'))
+    for (const target of campus.interactions) {
+      assert.ok(canStand(target.x, target.y, campus))
+      assert.equal(findInteraction(campus.interactions, target), target)
+    }
+    assert.equal(findInteraction(campus.interactions, campus.spawn), undefined)
+    assert.equal(moveOnPlaza({ x: 480, y: 160 }, 0, -100, campus).y, 152)
+  }
 })
 
 test('plaza spawn points, obstacle footprints and axis sliding use shared geometry', () => {
