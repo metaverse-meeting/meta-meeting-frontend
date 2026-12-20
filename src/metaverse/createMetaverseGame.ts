@@ -80,7 +80,7 @@ class MetaverseScene extends Phaser.Scene {
       this.renderAvatar(avatar, id, time, time < avatar.movingUntil)
     }
     const { x, y } = this.local.body
-    this.multiplayer.setPosition(x, y, this.local.facing)
+    this.multiplayer.setPosition(x, y, this.local.facing, localMoving)
     if (time < this.nextPositionUpdate) return
     const position = { x: Math.round(x), y: Math.round(y) }
     if (position.x === this.lastPosition?.x && position.y === this.lastPosition.y) return
@@ -189,6 +189,9 @@ class MetaverseScene extends Phaser.Scene {
       if (avatar.body.x !== player.x || avatar.body.y !== player.y) {
         avatar.movingUntil = time + REMOTE_WALK_TIMEOUT_MS
         avatar.body.setPosition(player.x, player.y)
+      }
+      if (player.moving !== undefined) {
+        avatar.movingUntil = player.moving ? Number.POSITIVE_INFINITY : 0
       }
       avatar.color = player.color
       avatar.facing = player.facing

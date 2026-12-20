@@ -8,7 +8,7 @@ export const CHAT_SEND_INTERVAL_MS = 750
 
 export type Facing = 'up' | 'down' | 'left' | 'right'
 export type PlayerPose = Position & { facing: Facing }
-export type Player = PlayerPose & { id: string; nickname: string; color: string }
+export type Player = PlayerPose & { id: string; nickname: string; color: string; moving?: boolean }
 export type PlayerMoved = PlayerPose & { id: string }
 export type SessionInit = { self: Player; players: Player[] }
 export type ChatMessage = {
@@ -17,7 +17,7 @@ export type ChatMessage = {
   nickname: string
   text: string
 }
-export type ChatResult = 'sent' | 'invalid' | 'rate-limited' | 'disconnected' | 'unconfirmed'
+export type ChatResult = 'sent' | 'published' | 'invalid' | 'rate-limited' | 'disconnected' | 'unconfirmed'
 
 export interface ServerEvents {
   'session:init': (session: SessionInit) => void
@@ -31,7 +31,7 @@ export interface ClientEvents {
   'player:move': (pose: PlayerPose, acknowledge: (accepted: boolean) => void) => void
   'chat:send': (
     message: { text: string },
-    acknowledge: (result: Exclude<ChatResult, 'unconfirmed'>) => void,
+    acknowledge: (result: Exclude<ChatResult, 'unconfirmed' | 'published'>) => void,
   ) => void
 }
 

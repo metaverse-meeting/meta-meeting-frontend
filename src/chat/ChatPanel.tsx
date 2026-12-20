@@ -68,7 +68,7 @@ export function ChatPanel({ connected, entries, onSend, onFocusChange, onReturnT
     setError('')
     try {
       const result = await onSend(text)
-      if (result === 'sent') {
+      if (result === 'sent' || result === 'published') {
         if (input.current?.value === draft && form.contains(document.activeElement)) onReturnToGame()
         setDraft((current) => current === draft ? '' : current)
       } else {
