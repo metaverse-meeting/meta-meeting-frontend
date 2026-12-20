@@ -1,8 +1,12 @@
 import Phaser from 'phaser'
 import type { Multiplayer, World } from './createMultiplayer'
-import { START_POSITIONS, WORLD_HEIGHT, WORLD_WIDTH, moveOnPlaza } from './plazaMap'
-import { avatarTexture, renderPlaza } from './plazaArt'
+import { moveOnPlaza } from './plazaMap'
+import { SPACES, findInteraction, type Interaction, type SpaceKey } from './spaces'
+import { avatarTexture, renderSpace } from './plazaArt'
 import type { ChatMessage, Facing, Player, Position } from './prototypeProtocol'
+
+const LOCAL_WORLD: World = { self: null, peers: new Map() }
+type Interactions = { onTarget(target?: Interaction): void; onInteract(target: Interaction): void }
 
 const MOVE_SPEED = 200
 const POSITION_INTERVAL_MS = 100
@@ -34,18 +38,23 @@ class MetaverseScene extends Phaser.Scene {
   private lastPosition?: Position
   private nextPositionUpdate = 0
   private chatFocused = false
+  private spaceKey: SpaceKey = 'plaza'
+  private mapObjects: Phaser.GameObjects.GameObject[] = []
+  private target?: Interaction
+  private readonly interactions?: Interactions
 
-  constructor(onPosition: (position: Position) => void, multiplayer: Multiplayer) {
+  constructor(onPosition: (position: Position) => void, multiplayer: Multiplayer, interactions?: Interactions) {
     super('metaverse')
     this.onPosition = onPosition
     this.multiplayer = multiplayer
+    this.interactions = interactions
   }
 
   create() {
-    renderPlaza(this)
-    this.local = this.createAvatar(START_POSITIONS[0])
+    this.local = this.createAvatar(SPACES.plaza.spawn)
+    this.mapObjects = renderSpace(this, 'plaza', !!this.interactions)
     const camera = this.cameras.main
-    camera.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT)
+    camera.setBounds(0, 0, SPACES.plaza.width, SPACES.plaza.height)
     camera.startFollow(this.local.body, true)
     this.resizeCamera(this.scale.gameSize)
     this.scale.on(Phaser.Scale.Events.RESIZE, this.resizeCamera, this)
@@ -54,6 +63,8 @@ class MetaverseScene extends Phaser.Scene {
     })
 
     const keyboard = this.input.keyboard!
+    keyboard.on('keydown-E', this.interact, this)
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => keyboard.off('keydown-E', this.interact, this))
     const { W, A, S, D } = Phaser.Input.Keyboard.KeyCodes
     this.cursors = keyboard.createCursorKeys()
     this.wasd = {
@@ -66,13 +77,14 @@ class MetaverseScene extends Phaser.Scene {
 
   // 뷰포트 크기와 픽셀 배율에 맞춘 카메라 설정
   private resizeCamera({ width, height }: Phaser.Structs.Size) {
-    const zoom = Math.max(1, Math.ceil(Math.max(width / WORLD_WIDTH, height / WORLD_HEIGHT) * 2) / 2)
+    const map = SPACES[this.spaceKey]
+    const zoom = Math.max(1, Math.ceil(Math.max(width / map.width, height / map.height) * 2) / 2)
     this.cameras.main.setSize(width, height).setZoom(zoom)
       .setFollowOffset(0, Math.min(72, height / zoom / 6))
   }
 
   update(time: number, delta: number) {
-    const world = this.multiplayer.getWorld()
+    const world = this.spaceKey === 'plaza' ? this.multiplayer.getWorld() : LOCAL_WORLD
     this.syncWorld(world, time)
     const localMoving = !this.chatFocused && this.moveLocalPlayer(delta)
     this.renderAvatar(this.local, world.self?.id, time, localMoving)
@@ -80,7 +92,14 @@ class MetaverseScene extends Phaser.Scene {
       this.renderAvatar(avatar, id, time, time < avatar.movingUntil)
     }
     const { x, y } = this.local.body
-    this.multiplayer.setPosition(x, y, this.local.facing, localMoving)
+    if (this.spaceKey === 'plaza') this.multiplayer.setPosition(x, y, this.local.facing, localMoving)
+    if (this.interactions) {
+      const target = findInteraction(SPACES[this.spaceKey].interactions, this.local.body)
+      if (target !== this.target) {
+        this.target = target
+        this.interactions.onTarget(target)
+      }
+    }
     if (time < this.nextPositionUpdate) return
     const position = { x: Math.round(x), y: Math.round(y) }
     if (position.x === this.lastPosition?.x && position.y === this.lastPosition.y) return
@@ -90,7 +109,32 @@ class MetaverseScene extends Phaser.Scene {
     this.onPosition(position)
   }
 
-  // 채팅 포커스 전환 시 이동 키 초기화
+  // 공간 데이터 적용 및 이전 오브젝트 정리
+  enterSpace(key: SpaceKey) {
+    if (key === this.spaceKey) return
+    this.syncWorld(LOCAL_WORLD, 0)
+    this.bubbles.clear()
+    this.spaceKey = key
+    this.target = undefined
+    this.interactions?.onTarget()
+    for (const object of this.mapObjects) object.destroy()
+    this.mapObjects = renderSpace(this, key, true)
+    const map = SPACES[key]
+    this.local.body.setPosition(map.spawn.x, map.spawn.y)
+    this.local.facing = 'down'
+    this.cameras.main.setBounds(0, 0, map.width, map.height)
+    this.resizeCamera(this.scale.gameSize)
+    this.cameras.main.flash(180, 225, 242, 224)
+    this.input.keyboard?.resetKeys()
+  }
+
+  private interact(event: KeyboardEvent) {
+    if (!event.repeat && !event.isComposing && !this.chatFocused && this.target) {
+      this.interactions?.onInteract(this.target)
+    }
+  }
+
+  // 채팅 및 모달 포커스 전환 시 이동 키 초기화
   setChatFocused(focused: boolean) {
     this.chatFocused = focused
     this.input?.keyboard?.resetKeys()
@@ -98,6 +142,7 @@ class MetaverseScene extends Phaser.Scene {
 
   // 발신자별 최신 말풍선 갱신
   showChatBubble({ senderId, text }: ChatMessage) {
+    if (this.spaceKey !== 'plaza') return
     const characters = Array.from(text.replace(/\s+/g, ' '))
     const preview = characters.length > BUBBLE_MAX_CHARACTERS
       ? characters.slice(0, BUBBLE_MAX_CHARACTERS - 1).join('') + '…'
@@ -117,7 +162,7 @@ class MetaverseScene extends Phaser.Scene {
     if (direction.x !== 0) local.facing = direction.x > 0 ? 'right' : 'left'
     else local.facing = direction.y > 0 ? 'down' : 'up'
     direction.normalize().scale((MOVE_SPEED * Math.min(delta, 50)) / 1000)
-    const position = moveOnPlaza(local.body, direction.x, direction.y)
+    const position = moveOnPlaza(local.body, direction.x, direction.y, SPACES[this.spaceKey])
     const moved = position.x !== local.body.x || position.y !== local.body.y
     local.body.setPosition(position.x, position.y)
     return moved
@@ -131,12 +176,12 @@ class MetaverseScene extends Phaser.Scene {
     const label = this.add.text(0, 0, player?.nickname ?? '', {
       fontFamily: 'system-ui, sans-serif', fontSize: '12px', color: '#fff7e8',
       stroke: '#364237', strokeThickness: 3,
-    }).setOrigin(0.5, 1).setDepth(WORLD_HEIGHT + 1)
+    }).setOrigin(0.5, 1).setDepth(10_000)
     const bubble = this.add.text(0, 0, '', {
       fontFamily: 'system-ui, sans-serif', fontSize: '13px', color: '#273c31', align: 'center',
       backgroundColor: '#fff8e7', padding: { x: 8, y: 5 },
       wordWrap: { width: 148, useAdvancedWrap: true },
-    }).setOrigin(0.5, 1).setDepth(WORLD_HEIGHT + 2).setVisible(false)
+    }).setOrigin(0.5, 1).setDepth(10_001).setVisible(false)
     return { body, label, bubble, color, facing, movingUntil: 0 }
   }
 
@@ -147,7 +192,7 @@ class MetaverseScene extends Phaser.Scene {
     if (body.texture.key !== key) body.setTexture(key)
     body.setDepth(body.y)
     const labelY = body.y < 54 ? body.y + 22 : body.y - 41
-    label.setPosition(Phaser.Math.Clamp(body.x, label.width / 2, WORLD_WIDTH - label.width / 2), labelY)
+    label.setPosition(Phaser.Math.Clamp(body.x, label.width / 2, SPACES[this.spaceKey].width - label.width / 2), labelY)
 
     const notice = id ? this.bubbles.get(id) : undefined
     if (!notice || notice.expiresAt <= performance.now()) {
@@ -159,7 +204,7 @@ class MetaverseScene extends Phaser.Scene {
     if (bubble.text !== notice.text) bubble.setText(notice.text)
     const preferredY = labelY - label.height - 4
     const bubbleY = preferredY < bubble.height ? body.y + 26 + bubble.height : preferredY
-    bubble.setPosition(Phaser.Math.Clamp(body.x, bubble.width / 2, WORLD_WIDTH - bubble.width / 2), bubbleY)
+    bubble.setPosition(Phaser.Math.Clamp(body.x, bubble.width / 2, SPACES[this.spaceKey].width - bubble.width / 2), bubbleY)
       .setVisible(true)
   }
 
@@ -205,8 +250,9 @@ export function createMetaverseGame(
   parent: HTMLElement,
   onPosition: (position: Position) => void,
   multiplayer: Multiplayer,
+  interactions?: Interactions,
 ) {
-  const scene = new MetaverseScene(onPosition, multiplayer)
+  const scene = new MetaverseScene(onPosition, multiplayer, interactions)
   const game = new Phaser.Game({
     type: Phaser.CANVAS,
     parent,
@@ -220,6 +266,7 @@ export function createMetaverseGame(
     scene,
   })
   return {
+    enterSpace: (key: SpaceKey) => scene.enterSpace(key),
     destroy: () => game.destroy(true),
     setChatFocused: (focused: boolean) => scene.setChatFocused(focused),
     showChatBubble: (message: ChatMessage) => scene.showChatBubble(message),

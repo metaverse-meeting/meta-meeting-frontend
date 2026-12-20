@@ -41,6 +41,29 @@ body {
   pointer-events: none;
 }
 
+.interaction-hint {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #233c33;
+  color: #fff8e7;
+  pointer-events: none;
+}
+
+dialog {
+  border: 2px solid #557467;
+  border-radius: 8px;
+  background: #fff8e7;
+  color: #233c33;
+  max-width: min(360px, 80vw);
+}
+
+dialog::backdrop { background: rgb(20 29 27 / 60%); }
+
 .plaza-info h1 {
   margin: 0 0 4px;
   font-size: 18px;

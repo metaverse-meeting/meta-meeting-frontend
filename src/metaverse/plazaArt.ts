@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { COURTYARD, OBSTACLES, WALKWAYS, WORLD_HEIGHT, WORLD_WIDTH } from './plazaMap'
+import { SPACES, type SpaceKey } from './spaces'
 import type { Facing } from './prototypeProtocol'
 
 const PIXEL = 2
@@ -16,11 +16,14 @@ function canvasBrush(scene: Phaser.Scene, key: string, width: number, height: nu
   return { paint, finish: () => texture.refresh() }
 }
 
-function drawGround(scene: Phaser.Scene) {
-  const { paint: p, finish } = canvasBrush(scene, 'plaza-ground', WORLD_WIDTH, WORLD_HEIGHT)
-  p(0, 0, WORLD_WIDTH, WORLD_HEIGHT, '#a8cb77')
-  for (let y = 0; y < WORLD_HEIGHT; y += 16) {
-    for (let x = 0; x < WORLD_WIDTH; x += 16) {
+function drawGround(scene: Phaser.Scene, spaceKey: SpaceKey) {
+  const { width, height, walkways, courtyard } = SPACES[spaceKey]
+  const key = spaceKey === 'plaza' ? 'plaza-ground' : 'campus-ground'
+  if (scene.textures.exists(key)) return scene.add.image(0, 0, key).setOrigin(0).setScale(PIXEL).setDepth(-1)
+  const { paint: p, finish } = canvasBrush(scene, key, width, height)
+  p(0, 0, width, height, '#a8cb77')
+  for (let y = 0; y < height; y += 16) {
+    for (let x = 0; x < width; x += 16) {
       const hash = ((x * 73) ^ (y * 131) ^ (x * y)) >>> 4
       if (hash % 9 === 0) p(x, y, 16, 16, '#a4c774')
       if (hash % 5 === 0) {
@@ -33,7 +36,7 @@ function drawGround(scene: Phaser.Scene) {
       }
     }
   }
-  for (const { x, y, width, height } of WALKWAYS) {
+  for (const { x, y, width, height } of walkways) {
     p(x - 4, y - 4, width + 8, height + 8, '#c0a579')
     p(x - 2, y - 2, width + 4, height + 4, '#f8e2a6')
     p(x, y, width, height, '#e8cf99')
@@ -44,22 +47,22 @@ function drawGround(scene: Phaser.Scene) {
       }
     }
   }
-  const { x: left, y: top, width, height } = COURTYARD
-  p(left + 12, top + 12, width - 24, height - 24, '#bca68e')
-  p(left + 16, top + 16, width - 32, height - 32, '#e5d5bc')
-  for (let y = top + 18; y <= top + height - 30; y += 16) {
-    for (let x = left + 18; x <= left + width - 30; x += 16) {
+  const { x: left, y: top, width: courtWidth, height: courtHeight } = courtyard
+  p(left + 12, top + 12, courtWidth - 24, courtHeight - 24, '#bca68e')
+  p(left + 16, top + 16, courtWidth - 32, courtHeight - 32, '#e5d5bc')
+  for (let y = top + 18; y <= top + courtHeight - 30; y += 16) {
+    for (let x = left + 18; x <= left + courtWidth - 30; x += 16) {
       p(x, y, 14, 14, (x + y) % 32 ? '#f3e4cf' : '#ebdbc4')
       p(x, y, 14, 2, '#f8ead6')
     }
   }
-  for (const x of [left + 26, left + width - 30]) {
-    p(x - 5, top + 36, 16, height - 70, '#b9bc85')
-    p(x - 3, top + 36, 12, height - 70, '#86ab69')
-    for (let y = top + 40; y < top + height - 34; y += 14) p(x, y, 6, 4, y % 3 ? '#f6b39c' : '#f7dc85')
+  for (const x of [left + 26, left + courtWidth - 30]) {
+    p(x - 5, top + 36, 16, courtHeight - 70, '#b9bc85')
+    p(x - 3, top + 36, 12, courtHeight - 70, '#86ab69')
+    for (let y = top + 40; y < top + courtHeight - 34; y += 14) p(x, y, 6, 4, y % 3 ? '#f6b39c' : '#f7dc85')
   }
   finish()
-  scene.add.image(0, 0, 'plaza-ground').setOrigin(0).setScale(PIXEL).setDepth(-1)
+  return scene.add.image(0, 0, key).setOrigin(0).setScale(PIXEL).setDepth(-1)
 }
 
 function house(p: Brush, color: string) {
@@ -148,9 +151,10 @@ function bench(p: Brush) {
 }
 
 // 광장 지면 및 장애물 텍스처 배치
-export function renderPlaza(scene: Phaser.Scene) {
-  drawGround(scene)
-  for (const obstacle of OBSTACLES) {
+export function renderSpace(scene: Phaser.Scene, spaceKey: SpaceKey, interactive: boolean) {
+  const objects: Phaser.GameObjects.GameObject[] = [drawGround(scene, spaceKey)]
+  const space = SPACES[spaceKey]
+  for (const obstacle of space.obstacles) {
     const { kind, x, y, width, height } = obstacle
     const key = `plaza-${kind}-${obstacle.color ?? ''}`
     if (!scene.textures.exists(key)) {
@@ -166,8 +170,23 @@ export function renderPlaza(scene: Phaser.Scene) {
     }
     const shiftX = kind === 'tree' ? -14 : kind === 'bench' ? -2 : 0
     const shiftY = kind === 'tree' ? -42 : kind === 'bench' ? -11 : 0
-    scene.add.image(x + shiftX, y + shiftY, key).setOrigin(0).setScale(PIXEL).setDepth(y + height)
+    objects.push(scene.add.image(x + shiftX, y + shiftY, key).setOrigin(0).setScale(PIXEL).setDepth(y + height))
   }
+  if (!interactive) return objects
+  for (const target of space.interactions) {
+    const color = Phaser.Display.Color.HexStringToColor(target.color).color
+    const x = target.x
+    const y = target.y
+    objects.push(
+      scene.add.rectangle(x, y, 34, 22, color).setStrokeStyle(3, 0x344b45).setDepth(y),
+      scene.add.rectangle(x, y - 3, 24, 5, 0xffedbb).setDepth(y + 1),
+      scene.add.text(x, y - 14, target.name, {
+        fontSize: '12px', color: '#fff8dc', stroke: '#243a35', strokeThickness: 3,
+        align: 'center', wordWrap: { width: 120, useAdvancedWrap: true },
+      }).setOrigin(0.5, 1).setDepth(space.height + 3),
+    )
+  }
+  return objects
 }
 
 // 방향별 정지 및 두 걸음 프레임
