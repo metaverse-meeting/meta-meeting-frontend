@@ -11,3 +11,14 @@
 .quiz-content dl div { display: grid; grid-template-columns: 6.25em minmax(0, 1fr); }
 .quiz-content dd { margin: 0; }
 .quiz-score strong { font-size: var(--ui-title); }
+
+.quiz-ticket-awarded { font-weight: 650; border-color: var(--ui-accent); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .quiz-ticket-awarded { animation: quiz-ticket-highlight 450ms ease-out; }
+}
+
+@keyframes quiz-ticket-highlight {
+  from { box-shadow: inset 0 0 0 2px var(--ui-accent); }
+  to { box-shadow: inset 0 0 0 0 transparent; }
+}

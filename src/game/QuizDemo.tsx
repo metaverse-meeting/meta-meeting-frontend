@@ -101,7 +101,7 @@ function QuizScreen({ state, config, onJoin, onSelect, onSubmit, onExit }: Props
         <>
           <h3 data-screen-title tabIndex={-1}>{state.passed ? '퀴즈 성공' : '퀴즈 실패'}</h3>
           <p className="quiz-score ui-card">총 {config.questions.length}문항 · 최종 점수 <strong>{state.score}점</strong></p>
-          <p className={state.ticket.status === 'issued' ? 'ui-status ui-success' : 'ui-status'} role="status">
+          <p className={state.ticket.status === 'issued' ? 'ui-status ui-success quiz-ticket-awarded' : 'ui-status'} role="status">
             {state.ticket.status === 'issued' ? `시연용 매칭권 ${state.ticket.count}장 획득`
               : state.ticket.status === 'pending' ? '시연용 매칭권 결과 확인 중'
               : '획득한 시연용 매칭권이 없습니다.'}

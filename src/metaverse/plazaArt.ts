@@ -179,10 +179,10 @@ export function renderSpace(scene: Phaser.Scene, spaceKey: SpaceKey, interactive
     const x = target.x
     const y = target.y
     const marker = scene.add.rectangle(x, y, 34, 22, color).setStrokeStyle(3, 0x344b45).setDepth(y)
-    const label = scene.add.text(x, y + 15, target.name, {
+    const label = scene.add.text(x, y + 16, target.name, {
       fontFamily: 'system-ui, sans-serif', fontSize: '13px', color: '#fff8dc', backgroundColor: '#263c33',
       padding: { x: 4, y: 2 }, align: 'center', wordWrap: { width: 122, useAdvancedWrap: true },
-    }).setDepth(9999)
+    }).setOrigin(0.5, 0).setDepth(9999)
     objects.push(marker, scene.add.rectangle(x, y - 3, 24, 5, 0xffedbb).setDepth(y + 1), label)
     labels.push({ target, marker, label })
   }

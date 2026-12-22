@@ -55,6 +55,7 @@ function DemoChat({ state, dispatch, candidate }: Props & { candidate: Candidate
           onCompositionEnd={() => { composing.current = false }}
           onBlur={() => { composing.current = false }}
           onKeyDown={(event) => {
+            if (event.key === 'Escape' && composing.current) event.preventDefault()
             if (event.key !== 'Enter') return
             event.preventDefault()
             if (!event.repeat && !composing.current && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {

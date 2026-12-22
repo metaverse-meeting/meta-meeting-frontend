@@ -35,6 +35,7 @@ class MetaverseScene extends Phaser.Scene {
   private local!: Avatar
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys
   private wasd!: Record<'up' | 'down' | 'left' | 'right', Phaser.Input.Keyboard.Key>
+  private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   private readonly direction = new Phaser.Math.Vector2()
   private lastPosition?: Position
   private nextPositionUpdate = 0
@@ -101,7 +102,7 @@ class MetaverseScene extends Phaser.Scene {
         this.interactions.onTarget(target)
       }
     }
-    this.layoutLabels()
+    this.layoutNicknames()
     this.renderAvatar(this.local, world.self?.id, time, localMoving)
     for (const [id, avatar] of this.remoteCharacters) {
       this.renderAvatar(avatar, id, time, time < avatar.movingUntil)
@@ -130,12 +131,12 @@ class MetaverseScene extends Phaser.Scene {
     this.local.facing = 'down'
     this.cameras.main.setBounds(0, 0, map.width, map.height)
     this.resizeCamera(this.scale.gameSize)
-    this.cameras.main.flash(180, 225, 242, 224)
+    if (!this.reducedMotion.matches) this.cameras.main.fadeIn(150, 28, 44, 37)
     this.input.keyboard?.resetKeys()
   }
 
   private interact(event: KeyboardEvent) {
-    if (!event.repeat && !event.isComposing && !this.chatFocused && this.target) {
+    if (!event.repeat && !event.isComposing && event.keyCode !== 229 && !this.chatFocused && this.target) {
       this.interactions?.onInteract(this.target)
     }
   }
@@ -192,26 +193,30 @@ class MetaverseScene extends Phaser.Scene {
     return { body, label, bubble, color, facing, movingUntil: 0 }
   }
 
-  // 아바타와 포털 라벨 배치 순서
-  private layoutLabels() {
+  // 고정 오브젝트를 피하는 닉네임 배치
+  private layoutNicknames() {
     const space = SPACES[this.spaceKey]
     const avatars = [this.local, ...this.remoteCharacters.values()]
     const occupied: Rect[] = avatars.map(({ body }) => ({
       x: body.x - 13, y: body.y - 39, width: 26, height: 40,
     }))
-    for (const { target } of this.mapView.labels) {
-      occupied.push({ x: target.x - 17, y: target.y - 11, width: 34, height: 22 })
-    }
-    const assign = (label: Phaser.GameObjects.Text, x: number, y: number, direction: 1 | -1) => {
-      const rect = placeLabel({ x: x - label.width / 2, y, width: label.width, height: label.height }, space, occupied, direction)
-      occupied.push(rect)
-      label.setPosition(rect.x, rect.y)
+    for (const { marker, label } of this.mapView.labels) {
+      occupied.push(marker.getBounds(), label.getBounds())
     }
     for (const { body, label } of avatars) {
       label.setVisible(label.text.length > 0)
-      if (label.visible) assign(label, body.x, body.y < 65 ? body.y + 8 : body.y - 44 - label.height, body.y < 65 ? 1 : -1)
+      if (!label.visible) continue
+      const nearTop = body.y < 65
+      const preferred = {
+        x: body.x - label.width / 2,
+        y: nearTop ? body.y + 8 : body.y - 44 - label.height,
+        width: label.width,
+        height: label.height,
+      }
+      const rect = placeLabel(preferred, space, occupied, nearTop ? 1 : -1)
+      occupied.push(rect)
+      label.setPosition(rect.x, rect.y)
     }
-    for (const { target, label } of this.mapView.labels) assign(label, target.x, target.y + 16, 1)
   }
 
   private renderAvatar(avatar: Avatar, id: string | undefined, time: number, moving: boolean) {
