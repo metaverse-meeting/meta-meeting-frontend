@@ -72,6 +72,25 @@ dialog::backdrop { background: rgb(20 29 27 / 60%); }
   padding: 20px;
 }
 
+.matching-menu {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  padding: 8px 12px;
+  border: 1px solid #8fa394;
+  border-radius: 6px;
+  background: #233c33;
+  color: #fff8e7;
+}
+.matching-content { outline: none; }
+.matching-list { list-style: none; padding: 0; }
+.matching-list li { padding: 8px 0; border-bottom: 1px solid #d4dacf; }
+.matching-list h3, .matching-list p { margin: 4px 0; }
+.matching-back { display: block; margin-top: 12px; }
+.demo-chat-log { max-height: 180px; overflow-y: auto; overflow-wrap: anywhere; }
+.demo-chat-form { display: flex; gap: 6px; }
+.demo-chat-form input { flex: 1; min-width: 0; }
+
 .quiz-dialog h2, .quiz-content h3 { margin: 0 0 12px; }
 .quiz-content { outline: none; }
 .quiz-meta { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 12px; }

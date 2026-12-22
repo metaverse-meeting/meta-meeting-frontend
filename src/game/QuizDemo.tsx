@@ -108,10 +108,18 @@ function QuizScreen({ state, config, onJoin, onSelect, onSubmit, onExit }: Props
   }
 }
 
-export function QuizDemo({ onClose }: { onClose: () => void }) {
+export function QuizDemo({ onClose, onAward }: { onClose: () => void; onAward: (count: number) => void }) {
   const { state, send } = useDemoQuiz()
   const content = useRef<HTMLDivElement>(null)
   const { phase } = state
+  const credited = useRef(false)
+  const ticketCount = state.phase === 'final' && state.ticket.status === 'issued' ? state.ticket.count : 0
+
+  useEffect(() => {
+    if (!ticketCount || credited.current) return
+    credited.current = true
+    onAward(ticketCount)
+  }, [onAward, ticketCount])
 
   useEffect(() => {
     if (phase === 'closed') onClose()

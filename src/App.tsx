@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { MatchingDemo } from './matching/MatchingDemo'
+import { EMPTY_MATCHING, updateDemoMatching } from './matching/demoMatching'
 import { QuizDemo } from './game/QuizDemo'
 import { ChatPanel } from './chat/ChatPanel'
 import { createMetaverseGame } from './metaverse/createMetaverseGame'
@@ -27,7 +29,9 @@ function App() {
   const dialogElement = useRef<HTMLDialogElement>(null)
   const [space, setSpace] = useState<SpaceKey>('plaza')
   const [target, setTarget] = useState<Interaction>()
-  const [dialog, setDialog] = useState<Exclude<Interaction, { kind: 'portal' }>>()
+  const [dialog, setDialog] = useState<Exclude<Interaction, { kind: 'portal' }> | { kind: 'matching'; name: string }>()
+  const [matching, dispatchMatching] = useReducer(updateDemoMatching, EMPTY_MATCHING)
+  const awardDemoTickets = useCallback((count: number) => dispatchMatching({ type: 'award', count }), [])
   const [position, setPosition] = useState<Position | null>(null)
   const [connection, setConnection] = useState<ConnectionInfo>({ status: 'connecting', count: 0 })
   const [chat, setChat] = useState<ChatEntry[]>([])
@@ -126,6 +130,12 @@ function App() {
         ) : <p role="status">로컬 시연 · 대학 공간</p>}
         {SHOW_COORDINATES && position && <p>좌표 X {position.x}, Y {position.y}</p>}
       </header>
+      {!USE_STOMP && <button type="button" className="matching-menu" onClick={() => {
+        if (dialogOpen.current) return
+        dialogOpen.current = true
+        game.current?.setChatFocused(true)
+        setDialog({ kind: 'matching', name: '매칭 체험' })
+      }}>매칭 · 시연용 {matching.tickets}장</button>}
       {USE_STOMP && (
         <form className="stomp-auth" onSubmit={(event) => {
           event.preventDefault()
@@ -143,7 +153,7 @@ function App() {
       )}
       {target && !dialog && <p className="interaction-hint"><kbd>E</kbd> {target.name}</p>}
       {dialog && (
-        <dialog className={dialog.kind === 'gameBooth' ? 'quiz-dialog' : undefined} aria-labelledby="interaction-title" ref={(element) => {
+        <dialog className={dialog.kind === 'gameBooth' || dialog.kind === 'matching' ? 'quiz-dialog' : undefined} aria-labelledby="interaction-title" ref={(element) => {
           dialogElement.current = element
           if (element && !element.open) element.showModal()
         }} onKeyDown={(event) => event.stopPropagation()} onKeyUp={(event) => event.stopPropagation()} onClose={() => {
@@ -153,7 +163,9 @@ function App() {
           focusGame()
         }}>
           <h2 id="interaction-title">{dialog.name}</h2>
-          {dialog.kind === 'gameBooth' ? <QuizDemo onClose={closeDialog} /> : <p>{dialog.description}</p>}
+          {dialog.kind === 'gameBooth' && <QuizDemo onClose={closeDialog} onAward={awardDemoTickets} />}
+          {dialog.kind === 'matching' && <MatchingDemo state={matching} dispatch={dispatchMatching} />}
+          {dialog.kind === 'sign' && <p>{dialog.description}</p>}
           <form className="interaction-close" method="dialog"><button type="submit">닫기</button></form>
         </dialog>
       )}
