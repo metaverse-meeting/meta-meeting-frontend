@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import type { Multiplayer, World } from './createMultiplayer'
-import { moveOnPlaza } from './plazaMap'
+import { placeLabel } from './labelPlacement'
+import { moveOnPlaza, type Rect } from './plazaMap'
 import { SPACES, findInteraction, type Interaction, type SpaceKey } from './spaces'
 import { avatarTexture, renderSpace } from './plazaArt'
 import type { ChatMessage, Facing, Player, Position } from './prototypeProtocol'
@@ -39,7 +40,7 @@ class MetaverseScene extends Phaser.Scene {
   private nextPositionUpdate = 0
   private chatFocused = false
   private spaceKey: SpaceKey = 'plaza'
-  private mapObjects: Phaser.GameObjects.GameObject[] = []
+  private mapView!: ReturnType<typeof renderSpace>
   private target?: Interaction
   private readonly interactions?: Interactions
 
@@ -52,7 +53,7 @@ class MetaverseScene extends Phaser.Scene {
 
   create() {
     this.local = this.createAvatar(SPACES.plaza.spawn)
-    this.mapObjects = renderSpace(this, 'plaza', !!this.interactions)
+    this.mapView = renderSpace(this, 'plaza', !!this.interactions)
     const camera = this.cameras.main
     camera.setBounds(0, 0, SPACES.plaza.width, SPACES.plaza.height)
     camera.startFollow(this.local.body, true)
@@ -87,18 +88,23 @@ class MetaverseScene extends Phaser.Scene {
     const world = this.spaceKey === 'plaza' ? this.multiplayer.getWorld() : LOCAL_WORLD
     this.syncWorld(world, time)
     const localMoving = !this.chatFocused && this.moveLocalPlayer(delta)
-    this.renderAvatar(this.local, world.self?.id, time, localMoving)
-    for (const [id, avatar] of this.remoteCharacters) {
-      this.renderAvatar(avatar, id, time, time < avatar.movingUntil)
-    }
     const { x, y } = this.local.body
     if (this.spaceKey === 'plaza') this.multiplayer.setPosition(x, y, this.local.facing, localMoving)
     if (this.interactions) {
       const target = findInteraction(SPACES[this.spaceKey].interactions, this.local.body)
       if (target !== this.target) {
+        for (const item of this.mapView.labels) {
+          const active = item.target === target
+          item.marker.setStrokeStyle(active ? 4 : 3, active ? 0xffedbb : 0x344b45)
+        }
         this.target = target
         this.interactions.onTarget(target)
       }
+    }
+    this.layoutLabels()
+    this.renderAvatar(this.local, world.self?.id, time, localMoving)
+    for (const [id, avatar] of this.remoteCharacters) {
+      this.renderAvatar(avatar, id, time, time < avatar.movingUntil)
     }
     if (time < this.nextPositionUpdate) return
     const position = { x: Math.round(x), y: Math.round(y) }
@@ -117,8 +123,8 @@ class MetaverseScene extends Phaser.Scene {
     this.spaceKey = key
     this.target = undefined
     this.interactions?.onTarget()
-    for (const object of this.mapObjects) object.destroy()
-    this.mapObjects = renderSpace(this, key, true)
+    for (const object of this.mapView.objects) object.destroy()
+    this.mapView = renderSpace(this, key, true)
     const map = SPACES[key]
     this.local.body.setPosition(map.spawn.x, map.spawn.y)
     this.local.facing = 'down'
@@ -175,8 +181,9 @@ class MetaverseScene extends Phaser.Scene {
       .setOrigin(0.5, 0.9).setScale(2)
     const label = this.add.text(0, 0, player?.nickname ?? '', {
       fontFamily: 'system-ui, sans-serif', fontSize: '12px', color: '#fff7e8',
-      stroke: '#364237', strokeThickness: 3,
-    }).setOrigin(0.5, 1).setDepth(10_000)
+      backgroundColor: '#20342d', padding: { x: 4, y: 2 },
+      align: 'center', wordWrap: { width: 116, useAdvancedWrap: true },
+    }).setDepth(10_000)
     const bubble = this.add.text(0, 0, '', {
       fontFamily: 'system-ui, sans-serif', fontSize: '13px', color: '#273c31', align: 'center',
       backgroundColor: '#fff8e7', padding: { x: 8, y: 5 },
@@ -185,14 +192,34 @@ class MetaverseScene extends Phaser.Scene {
     return { body, label, bubble, color, facing, movingUntil: 0 }
   }
 
+  // 아바타와 포털 라벨 배치 순서
+  private layoutLabels() {
+    const space = SPACES[this.spaceKey]
+    const avatars = [this.local, ...this.remoteCharacters.values()]
+    const occupied: Rect[] = avatars.map(({ body }) => ({
+      x: body.x - 13, y: body.y - 39, width: 26, height: 40,
+    }))
+    for (const { target } of this.mapView.labels) {
+      occupied.push({ x: target.x - 17, y: target.y - 11, width: 34, height: 22 })
+    }
+    const assign = (label: Phaser.GameObjects.Text, x: number, y: number, direction: 1 | -1) => {
+      const rect = placeLabel({ x: x - label.width / 2, y, width: label.width, height: label.height }, space, occupied, direction)
+      occupied.push(rect)
+      label.setPosition(rect.x, rect.y)
+    }
+    for (const { body, label } of avatars) {
+      label.setVisible(label.text.length > 0)
+      if (label.visible) assign(label, body.x, body.y < 65 ? body.y + 8 : body.y - 44 - label.height, body.y < 65 ? 1 : -1)
+    }
+    for (const { target, label } of this.mapView.labels) assign(label, target.x, target.y + 16, 1)
+  }
+
   private renderAvatar(avatar: Avatar, id: string | undefined, time: number, moving: boolean) {
     const { body, label, bubble, color, facing } = avatar
     const frame = moving ? 1 + Math.floor(time / WALK_FRAME_MS) % 2 : 0
     const key = avatarTexture(this, color, facing, frame)
     if (body.texture.key !== key) body.setTexture(key)
     body.setDepth(body.y)
-    const labelY = body.y < 54 ? body.y + 22 : body.y - 41
-    label.setPosition(Phaser.Math.Clamp(body.x, label.width / 2, SPACES[this.spaceKey].width - label.width / 2), labelY)
 
     const notice = id ? this.bubbles.get(id) : undefined
     if (!notice || notice.expiresAt <= performance.now()) {
@@ -202,7 +229,7 @@ class MetaverseScene extends Phaser.Scene {
     }
 
     if (bubble.text !== notice.text) bubble.setText(notice.text)
-    const preferredY = labelY - label.height - 4
+    const preferredY = label.y - 4
     const bubbleY = preferredY < bubble.height ? body.y + 26 + bubble.height : preferredY
     bubble.setPosition(Phaser.Math.Clamp(body.x, bubble.width / 2, SPACES[this.spaceKey].width - bubble.width / 2), bubbleY)
       .setVisible(true)

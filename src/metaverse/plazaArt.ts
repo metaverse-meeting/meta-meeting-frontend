@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { SPACES, type SpaceKey } from './spaces'
+import { SPACES, type Interaction, type SpaceKey } from './spaces'
 import type { Facing } from './prototypeProtocol'
 
 const PIXEL = 2
@@ -172,21 +172,21 @@ export function renderSpace(scene: Phaser.Scene, spaceKey: SpaceKey, interactive
     const shiftY = kind === 'tree' ? -42 : kind === 'bench' ? -11 : 0
     objects.push(scene.add.image(x + shiftX, y + shiftY, key).setOrigin(0).setScale(PIXEL).setDepth(y + height))
   }
-  if (!interactive) return objects
+  const labels: { target: Interaction; marker: Phaser.GameObjects.Rectangle; label: Phaser.GameObjects.Text }[] = []
+  if (!interactive) return { objects, labels }
   for (const target of space.interactions) {
     const color = Phaser.Display.Color.HexStringToColor(target.color).color
     const x = target.x
     const y = target.y
-    objects.push(
-      scene.add.rectangle(x, y, 34, 22, color).setStrokeStyle(3, 0x344b45).setDepth(y),
-      scene.add.rectangle(x, y - 3, 24, 5, 0xffedbb).setDepth(y + 1),
-      scene.add.text(x, y - 14, target.name, {
-        fontSize: '12px', color: '#fff8dc', stroke: '#243a35', strokeThickness: 3,
-        align: 'center', wordWrap: { width: 120, useAdvancedWrap: true },
-      }).setOrigin(0.5, 1).setDepth(space.height + 3),
-    )
+    const marker = scene.add.rectangle(x, y, 34, 22, color).setStrokeStyle(3, 0x344b45).setDepth(y)
+    const label = scene.add.text(x, y + 15, target.name, {
+      fontFamily: 'system-ui, sans-serif', fontSize: '13px', color: '#fff8dc', backgroundColor: '#263c33',
+      padding: { x: 4, y: 2 }, align: 'center', wordWrap: { width: 122, useAdvancedWrap: true },
+    }).setDepth(9999)
+    objects.push(marker, scene.add.rectangle(x, y - 3, 24, 5, 0xffedbb).setDepth(y + 1), label)
+    labels.push({ target, marker, label })
   }
-  return objects
+  return { objects, labels }
 }
 
 // 방향별 정지 및 두 걸음 프레임

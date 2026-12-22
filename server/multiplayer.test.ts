@@ -1,4 +1,5 @@
 import { SPACES, findInteraction } from '../src/metaverse/spaces.ts'
+import { placeLabel } from '../src/metaverse/labelPlacement.ts'
 import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
@@ -178,6 +179,17 @@ test('server validates movement bounds and rate and binds updates to sender', { 
   assert.deepEqual(await Promise.all([valid, burst]), [true, false])
   await waitFor(() => observer.getWorld().peers.get(init.self.id)?.x === MIN_X, 'sender moved')
   assert.notEqual(observer.getWorld().self?.x, MIN_X)
+})
+
+test('map label placement separates crowded labels and clamps at edges', () => {
+  const bounds = { width: 240, height: 170 }
+  const first = placeLabel({ x: 80, y: 40, width: 100, height: 20 }, bounds, [], -1)
+  const second = placeLabel(first, bounds, [first], -1)
+  assert.equal(second.y, 17)
+  assert.ok(second.y + second.height < first.y)
+  const portal = placeLabel({ ...first, x: 204 }, bounds, [first, second], 1)
+  assert.equal(portal.x + portal.width, bounds.width)
+  assert.ok(portal.y >= first.y + first.height)
 })
 
 test('all university portals have reachable interaction points and return to plaza', () => {

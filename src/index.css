@@ -1,3 +1,13 @@
+:root {
+  --hud-inset: clamp(8px, 1.4vw, 18px);
+  --hud-gap: 8px;
+  --hud-surface: rgb(19 31 26 / 93%);
+  --hud-ink: #fff8ec;
+  --hud-muted: #d8e3d7;
+  --hud-border: rgb(255 248 236 / 28%);
+  --chat-width: clamp(232px, 31vw, 304px);
+}
+
 html,
 body,
 #root {
@@ -25,33 +35,65 @@ body {
   image-rendering: pixelated;
 }
 
-.plaza-info,
-.chat-panel {
+.hud-top, .hud-bottom {
   position: absolute;
-  left: 16px;
-  color: #fff8ec;
-  background: rgb(19 31 26 / 88%);
-  border: 1px solid rgb(255 248 236 / 24%);
-  border-radius: 8px;
-}
-
-.plaza-info {
-  top: 16px;
-  padding: 8px 12px;
+  inset-inline: var(--hud-inset);
+  gap: var(--hud-gap);
   pointer-events: none;
 }
+
+.hud-top {
+  top: var(--hud-inset);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.hud-bottom {
+  bottom: var(--hud-inset);
+  display: grid;
+  align-items: end;
+}
+
+.hud-bottom:has(.chat-panel) {
+  grid-template-columns: minmax(0, var(--chat-width)) minmax(0, 1fr);
+}
+
+.plaza-info, .chat-panel, .interaction-hint, .matching-menu, .stomp-auth {
+  color: var(--hud-ink);
+  background: var(--hud-surface);
+  border: 1px solid var(--hud-border);
+  border-radius: 8px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.plaza-info { min-width: 0; max-width: 30em; padding: 7px 10px; }
+.matching-menu, .chat-panel, .stomp-auth { pointer-events: auto; }
+.chat-panel { grid-column: 1; grid-row: 1; }
 
 .interaction-hint {
-  position: absolute;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
-  padding: 8px 12px;
-  border-radius: 6px;
-  background: #233c33;
-  color: #fff8e7;
-  pointer-events: none;
+  padding: 5px 9px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.hud-bottom:has(.chat-panel) .interaction-hint { grid-column: 2; grid-row: 1; }
+.interaction-hint kbd {
+  color: #243a35;
+  background: #fff4cd;
+  border-radius: 3px;
+  padding: 1px 5px;
+}
+
+@media (max-width: 480px) {
+  .hud-bottom:has(.chat-panel) { grid-template-columns: minmax(0, 1fr); }
+  .hud-bottom:has(.chat-panel) .interaction-hint { grid-column: 1; grid-row: 1; justify-self: start; }
+  .hud-bottom .chat-panel { grid-row: 2; width: min(100%, var(--chat-width)); }
 }
 
 dialog {
@@ -59,29 +101,36 @@ dialog {
   border-radius: 8px;
   background: #fff8e7;
   color: #233c33;
-  max-width: min(360px, 80vw);
+  box-sizing: border-box;
+  width: min(360px, calc(100% - 2 * var(--hud-inset)));
+  max-width: none;
+  max-height: calc(100dvh - 2 * var(--hud-inset));
+  overflow: auto;
+  overscroll-behavior: contain;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 dialog::backdrop { background: rgb(20 29 27 / 60%); }
 
 .quiz-dialog {
   box-sizing: border-box;
-  width: min(480px, calc(100vw - 24px));
+  width: min(480px, calc(100% - 2 * var(--hud-inset)));
   max-width: none;
   max-height: calc(100dvh - 24px);
   padding: 20px;
 }
 
 .matching-menu {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  padding: 8px 12px;
-  border: 1px solid #8fa394;
-  border-radius: 6px;
-  background: #233c33;
-  color: #fff8e7;
+  flex: 0 0 auto;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  font: inherit;
+  padding: 7px 10px;
+  cursor: pointer;
 }
+.matching-menu span, .plaza-info p { color: var(--hud-muted); font-size: 13px; }
 .matching-content { outline: none; }
 .matching-list { list-style: none; padding: 0; }
 .matching-list li { padding: 8px 0; border-bottom: 1px solid #d4dacf; }
@@ -116,19 +165,17 @@ dialog::backdrop { background: rgb(20 29 27 / 60%); }
 }
 
 .stomp-auth {
-  position: absolute;
-  top: 16px;
-  right: 16px;
+  min-width: 0;
+  max-width: min(43vw, 250px);
   padding: 8px;
-  color: #fff8ec;
-  background: rgb(19 31 26 / 88%);
 }
 
+.stomp-auth input { box-sizing: border-box; width: 100%; }
+
 .chat-panel {
-  bottom: 16px;
+  min-width: 0;
   box-sizing: border-box;
-  width: min(340px, calc(100% - 32px));
-  padding: 8px 10px;
+  padding: 6px 8px;
 }
 
 .chat-heading {
@@ -146,7 +193,7 @@ dialog::backdrop { background: rgb(20 29 27 / 60%); }
 .chat-content:not([hidden]) {
   display: flex;
   flex-direction: column;
-  height: min(240px, max(80px, 52dvh - 42px));
+  height: clamp(92px, 26dvh, 184px);
   margin-top: 8px;
 }
 
@@ -156,7 +203,8 @@ dialog::backdrop { background: rgb(20 29 27 / 60%); }
   overflow-y: auto;
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 1.45;
 }
 
 .chat-log p,
