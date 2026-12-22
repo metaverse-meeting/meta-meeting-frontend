@@ -8,7 +8,7 @@
     "dev:server": "node --watch --env-file-if-exists=.env server/index.ts",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "test": "node --test server/multiplayer.test.ts server/stomp-client.test.ts server/quiz-demo.test.ts",
+    "test": "node --test server/multiplayer.test.ts server/stomp-client.test.ts server/quiz-demo.test.ts server/matching-demo.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {
