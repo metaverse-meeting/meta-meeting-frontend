@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { QuizDemo } from './game/QuizDemo'
 import { ChatPanel } from './chat/ChatPanel'
 import { createMetaverseGame } from './metaverse/createMetaverseGame'
 import { createMultiplayer, type ChatEntry, type ConnectionInfo, type Multiplayer } from './metaverse/createMultiplayer'
@@ -23,13 +24,16 @@ function App() {
   const chatFocused = useRef(false)
   const activeSpace = useRef<SpaceKey>('plaza')
   const dialogOpen = useRef(false)
+  const dialogElement = useRef<HTMLDialogElement>(null)
   const [space, setSpace] = useState<SpaceKey>('plaza')
   const [target, setTarget] = useState<Interaction>()
-  const [dialog, setDialog] = useState<{ name: string; description: string }>()
+  const [dialog, setDialog] = useState<Exclude<Interaction, { kind: 'portal' }>>()
   const [position, setPosition] = useState<Position | null>(null)
   const [connection, setConnection] = useState<ConnectionInfo>({ status: 'connecting', count: 0 })
   const [chat, setChat] = useState<ChatEntry[]>([])
   const [credentials, setCredentials] = useState<{ token: string }>()
+
+  const closeDialog = useCallback(() => dialogElement.current?.close(), [])
 
   function focusGame() {
     gameHost.current?.focus({ preventScroll: true })
@@ -139,17 +143,18 @@ function App() {
       )}
       {target && !dialog && <p className="interaction-hint"><kbd>E</kbd> {target.name}</p>}
       {dialog && (
-        <dialog aria-labelledby="interaction-title" ref={(element) => {
+        <dialog className={dialog.kind === 'gameBooth' ? 'quiz-dialog' : undefined} aria-labelledby="interaction-title" ref={(element) => {
+          dialogElement.current = element
           if (element && !element.open) element.showModal()
-        }} onClose={() => {
+        }} onKeyDown={(event) => event.stopPropagation()} onKeyUp={(event) => event.stopPropagation()} onClose={() => {
           dialogOpen.current = false
           setDialog(undefined)
           game.current?.setChatFocused(false)
           focusGame()
         }}>
           <h2 id="interaction-title">{dialog.name}</h2>
-          <p>{dialog.description}</p>
-          <form method="dialog"><button type="submit">닫기</button></form>
+          {dialog.kind === 'gameBooth' ? <QuizDemo onClose={closeDialog} /> : <p>{dialog.description}</p>}
+          <form className="interaction-close" method="dialog"><button type="submit">닫기</button></form>
         </dialog>
       )}
       {space === 'plaza' && <ChatPanel

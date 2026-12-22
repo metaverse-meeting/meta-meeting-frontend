@@ -64,6 +64,28 @@ dialog {
 
 dialog::backdrop { background: rgb(20 29 27 / 60%); }
 
+.quiz-dialog {
+  box-sizing: border-box;
+  width: min(480px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 20px;
+}
+
+.quiz-dialog h2, .quiz-content h3 { margin: 0 0 12px; }
+.quiz-content { outline: none; }
+.quiz-meta { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.quiz-content fieldset { margin: 0; border: 1px solid #96a79a; border-radius: 6px; padding: 10px; min-width: 0; }
+.quiz-content legend { padding: 0 6px; font-weight: 600; }
+.quiz-choice { display: flex; gap: 8px; padding: 8px; border-radius: 4px; }
+.quiz-choice:has(:checked) { background: #dce9d7; }
+.quiz-content dl { display: grid; gap: 6px; }
+.quiz-content dl div { display: grid; grid-template-columns: 100px 1fr; }
+.quiz-content dd { margin: 0; }
+.quiz-dialog button { padding: 6px 12px; }
+.interaction-close { margin-top: 12px; }
+
+
 .plaza-info h1 {
   margin: 0 0 4px;
   font-size: 18px;

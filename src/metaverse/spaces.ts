@@ -44,7 +44,7 @@ const campus: Omit<Space, 'name'> = {
   interactions: [
     { kind: 'portal', id: 'plaza', name: '공동 광장', destination: 'plaza', x: 480, y: 555, range: 42, color: '#72b9ac' },
     { kind: 'gameBooth', id: 'booth', name: '게임 부스', x: 480, y: 254, range: 42, color: '#daa65c',
-      description: '대학 공간에서 함께 즐길 게임 부스입니다. 게임 참여는 후속 단계에서 지원합니다.' },
+      description: '가상 참가자와 상식 퀴즈를 체험합니다.' },
     { kind: 'sign', id: 'guide', name: '공간 안내', x: 353, y: 434, range: 40, color: '#e4ccb0',
       description: '중앙에는 게임 부스가 있습니다. 아래쪽 포털로 공동 광장에 돌아갈 수 있습니다.' },
   ],
