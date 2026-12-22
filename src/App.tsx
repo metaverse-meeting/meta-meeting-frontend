@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { MatchingDemo } from './matching/MatchingDemo'
 import { EMPTY_MATCHING, updateDemoMatching } from './matching/demoMatching'
 import { QuizDemo } from './game/QuizDemo'
+import { Modal } from './ui/Modal'
 import { ChatPanel } from './chat/ChatPanel'
 import { createMetaverseGame } from './metaverse/createMetaverseGame'
 import { createMultiplayer, type ChatEntry, type ConnectionInfo, type Multiplayer } from './metaverse/createMultiplayer'
@@ -167,21 +168,17 @@ function App() {
         />}
       </div>
       {dialog && (
-        <dialog className={dialog.kind === 'gameBooth' || dialog.kind === 'matching' ? 'quiz-dialog' : undefined} aria-labelledby="interaction-title" ref={(element) => {
-          dialogElement.current = element
-          if (element && !element.open) element.showModal()
-        }} onKeyDown={(event) => event.stopPropagation()} onKeyUp={(event) => event.stopPropagation()} onClose={() => {
+        <Modal dialogRef={dialogElement} title={dialog.name} wide={dialog.kind !== 'sign'} onClose={() => {
           dialogOpen.current = false
+          chatFocused.current = false
           setDialog(undefined)
           game.current?.setChatFocused(false)
           focusGame()
         }}>
-          <h2 id="interaction-title">{dialog.name}</h2>
           {dialog.kind === 'gameBooth' && <QuizDemo onClose={closeDialog} onAward={awardDemoTickets} />}
           {dialog.kind === 'matching' && <MatchingDemo state={matching} dispatch={dispatchMatching} />}
           {dialog.kind === 'sign' && <p>{dialog.description}</p>}
-          <form className="interaction-close" method="dialog"><button type="submit">닫기</button></form>
-        </dialog>
+        </Modal>
       )}
     </main>
   )

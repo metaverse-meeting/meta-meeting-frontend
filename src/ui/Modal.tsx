@@ -1,0 +1,44 @@
+import { useId, useLayoutEffect, type ReactNode, type RefObject } from 'react'
+import './ui.css'
+
+type Props = {
+  dialogRef: RefObject<HTMLDialogElement | null>
+  title: string
+  wide?: boolean
+  onClose: () => void
+  children: ReactNode
+}
+
+export function Modal({ dialogRef, title, wide, onClose, children }: Props) {
+  const titleId = useId()
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog || dialog.open) return
+    dialog.showModal()
+    const title = dialog.querySelector<HTMLElement>('[data-screen-title]') ?? dialog.querySelector<HTMLElement>('h2')
+    title?.focus({ preventScroll: true })
+  }, [dialogRef])
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className={'ui-modal' + (wide ? ' ui-modal-wide' : '')}
+      aria-labelledby={titleId}
+      onClose={onClose}
+      onKeyDown={(event) => {
+        event.stopPropagation()
+        if (event.key === 'Escape' && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) {
+          event.preventDefault()
+        }
+      }}
+      onKeyUp={(event) => event.stopPropagation()}
+    >
+      <header className="ui-modal-header"><h2 id={titleId} tabIndex={-1}>{title}</h2></header>
+      <div className="ui-modal-body">{children}</div>
+      <form className="ui-modal-footer" method="dialog">
+        <button className="ui-button" type="submit">닫기</button>
+      </form>
+    </dialog>
+  )
+}
