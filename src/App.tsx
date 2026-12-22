@@ -120,38 +120,52 @@ function App() {
         aria-label={SPACES[space].name + ' 게임. 방향키 또는 WASD로 이동.'}
         onPointerDown={focusGame}
       />
-      <header className="plaza-info">
-        <h1>{SPACES[space].name}</h1>
-        {space === 'plaza' ? (
-          <>
-            <p role="status">서버 {STATUS_LABEL[connection.status]} · 접속 인원 {connection.count}명</p>
-            {connection.message && <p role="alert">{connection.message}</p>}
-          </>
-        ) : <p role="status">로컬 시연 · 대학 공간</p>}
-        {SHOW_COORDINATES && position && <p>좌표 X {position.x}, Y {position.y}</p>}
-      </header>
-      {!USE_STOMP && <button type="button" className="matching-menu" onClick={() => {
-        if (dialogOpen.current) return
-        dialogOpen.current = true
-        game.current?.setChatFocused(true)
-        setDialog({ kind: 'matching', name: '매칭 체험' })
-      }}>매칭 · 시연용 {matching.tickets}장</button>}
-      {USE_STOMP && (
-        <form className="stomp-auth" onSubmit={(event) => {
-          event.preventDefault()
-          const form = event.currentTarget
-          const token = new FormData(form).get('accessToken')
-          if (typeof token !== 'string' || !token.trim()) return
-          setChat([])
-          setCredentials({ token: token.trim() })
-          form.reset()
-          focusGame()
-        }}>
-          <label>테스트 Access Token <input name="accessToken" type="password" autoComplete="off" required /></label>
-          <button type="submit">연결</button>
-        </form>
-      )}
-      {target && !dialog && <p className="interaction-hint"><kbd>E</kbd> {target.name}</p>}
+      <div className="hud-top">
+        <header className="plaza-info">
+          <h1>{SPACES[space].name}</h1>
+          {space === 'plaza' ? (
+            <>
+              <p role="status">서버 {STATUS_LABEL[connection.status]} · 접속 인원 {connection.count}명</p>
+              {connection.message && <p role="alert">{connection.message}</p>}
+            </>
+          ) : <p role="status">로컬 시연 · 대학 공간</p>}
+          {SHOW_COORDINATES && position && <p>좌표 X {position.x}, Y {position.y}</p>}
+        </header>
+        {!USE_STOMP && <button type="button" className="matching-menu" onClick={() => {
+          if (dialogOpen.current) return
+          dialogOpen.current = true
+          game.current?.setChatFocused(true)
+          setDialog({ kind: 'matching', name: '매칭 체험' })
+        }}><strong>매칭</strong><span>시연용 {matching.tickets}장</span></button>}
+        {USE_STOMP && (
+          <form className="stomp-auth" onSubmit={(event) => {
+            event.preventDefault()
+            const form = event.currentTarget
+            const token = new FormData(form).get('accessToken')
+            if (typeof token !== 'string' || !token.trim()) return
+            setChat([])
+            setCredentials({ token: token.trim() })
+            form.reset()
+            focusGame()
+          }}>
+            <label>테스트 Access Token <input name="accessToken" type="password" autoComplete="off" required /></label>
+            <button type="submit">연결</button>
+          </form>
+        )}
+      </div>
+      <div className="hud-bottom">
+        {target && !dialog && <p className="interaction-hint"><kbd>E</kbd><span>{target.name}</span></p>}
+        {space === 'plaza' && <ChatPanel
+          connected={connection.status === 'connected'}
+          entries={chat}
+          onSend={(draft) => multiplayer.current?.sendChat(draft) ?? Promise.resolve('disconnected')}
+          onReturnToGame={focusGame}
+          onFocusChange={(focused) => {
+            chatFocused.current = focused
+            game.current?.setChatFocused(focused || dialogOpen.current)
+          }}
+        />}
+      </div>
       {dialog && (
         <dialog className={dialog.kind === 'gameBooth' || dialog.kind === 'matching' ? 'quiz-dialog' : undefined} aria-labelledby="interaction-title" ref={(element) => {
           dialogElement.current = element
@@ -169,16 +183,6 @@ function App() {
           <form className="interaction-close" method="dialog"><button type="submit">닫기</button></form>
         </dialog>
       )}
-      {space === 'plaza' && <ChatPanel
-        connected={connection.status === 'connected'}
-        entries={chat}
-        onSend={(draft) => multiplayer.current?.sendChat(draft) ?? Promise.resolve('disconnected')}
-        onReturnToGame={focusGame}
-        onFocusChange={(focused) => {
-          chatFocused.current = focused
-          game.current?.setChatFocused(focused || dialogOpen.current)
-        }}
-      />}
     </main>
   )
 }
