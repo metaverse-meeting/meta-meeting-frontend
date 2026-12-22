@@ -181,15 +181,15 @@ test('server validates movement bounds and rate and binds updates to sender', { 
   assert.notEqual(observer.getWorld().self?.x, MIN_X)
 })
 
-test('map label placement separates crowded labels and clamps at edges', () => {
+test('nickname placement avoids fixed map names and clamps at edges', () => {
   const bounds = { width: 240, height: 170 }
-  const first = placeLabel({ x: 80, y: 40, width: 100, height: 20 }, bounds, [], -1)
-  const second = placeLabel(first, bounds, [first], -1)
-  assert.equal(second.y, 17)
-  assert.ok(second.y + second.height < first.y)
-  const portal = placeLabel({ ...first, x: 204 }, bounds, [first, second], 1)
-  assert.equal(portal.x + portal.width, bounds.width)
-  assert.ok(portal.y >= first.y + first.height)
+  const portal = Object.freeze({ x: 80, y: 40, width: 100, height: 20 })
+  const first = placeLabel(portal, bounds, [portal], -1)
+  assert.equal(first.y, 17)
+  assert.ok(first.y + first.height < portal.y)
+  const second = placeLabel({ ...portal, x: 204 }, bounds, [portal, first], 1)
+  assert.equal(second.x + second.width, bounds.width)
+  assert.ok(second.y >= portal.y + portal.height)
 })
 
 test('all university portals have reachable interaction points and return to plaza', () => {

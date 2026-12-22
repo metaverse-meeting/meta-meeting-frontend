@@ -4,7 +4,7 @@ type Bounds = Pick<Rect, 'width' | 'height'>
 const GAP = 3
 const ROWS = [0, 1, -1, 2, -2, 3, -3]
 
-// 닉네임과 포털 라벨을 가리지 않는 근처 위치 선택
+// 겹침을 피하는 주변 닉네임 위치 선택
 export function placeLabel(preferred: Rect, bounds: Bounds, occupied: readonly Rect[], direction: 1 | -1): Rect {
   const clamp = (value: number, max: number) => Math.max(0, Math.min(value, max))
   const within = (x: number, y: number) => ({
