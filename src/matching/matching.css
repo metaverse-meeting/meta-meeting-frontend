@@ -1,0 +1,11 @@
+.matching-list { list-style: none; padding: 0; margin: 0; }
+.matching-list h4 { margin: 0; font-size: 1rem; }
+.matching-profile { display: grid; gap: 4px; }
+.matching-profile h3, .matching-profile h4 { word-break: keep-all; overflow-wrap: anywhere; }
+.matching-tags { display: flex; flex-wrap: wrap; gap: 4px; padding: 0; margin: 0; list-style: none; }
+.matching-tags li { border-radius: var(--ui-radius); border: 1px solid var(--ui-border); padding: 1px 7px; font-size: var(--ui-text-sm); }
+.matching-tickets strong { font-size: 1rem; }
+.demo-chat-log { max-height: clamp(84px, 29dvh, 232px); overflow: auto; overscroll-behavior: contain; word-break: normal; overflow-wrap: anywhere; }
+.demo-chat-message { max-width: 88%; justify-self: start; white-space: pre-wrap; }
+.demo-chat-message[data-own] { justify-self: end; background: var(--ui-success); }
+.demo-chat-message strong { display: block; font-size: var(--ui-text-sm); }

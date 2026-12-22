@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 import { DEMO_QUIZ, type QuizConfig } from './quizData'
 import type { QuizState } from './demoQuizState'
 import { useDemoQuiz } from './useDemoQuiz'
+import { useScreenFocus } from '../ui/useScreenFocus'
+import './quiz.css'
 
 type Props = {
   state: QuizState
@@ -20,19 +22,19 @@ function QuizScreen({ state, config, onJoin, onSelect, onSubmit, onExit }: Props
     case 'intro':
       return (
         <>
-          <h3>광장 상식 퀴즈</h3>
+          <h3 data-screen-title tabIndex={-1}>광장 상식 퀴즈</h3>
           <p>나와 가상 참가자 {config.demoParticipants.length}명이 {config.questions.length}문항에 도전합니다.</p>
           <p>문제당 {config.questionMs / 1000}초 · {config.passScore}점 이상 성공</p>
-          <button type="button" onClick={onJoin}>참가</button>
+          <div className="ui-actions"><button className="ui-button ui-primary" type="button" onClick={onJoin}>참가</button></div>
         </>
       )
     case 'queue': {
       const demoJoined = state.now >= state.demoJoinAt
       return (
         <>
-          <h3>참가 대기</h3>
-          <p role="status">참가자 {demoJoined ? participantCount : 1} / {participantCount}</p>
-          <ul>
+          <h3 data-screen-title tabIndex={-1}>참가 대기</h3>
+          <p className="ui-status" role="status">참가자 {demoJoined ? participantCount : 1} / {participantCount}</p>
+          <ul className="ui-card">
             <li>나 · 준비 완료</li>
             {config.demoParticipants.map((name) => <li key={name}>{name} · {demoJoined ? '준비 완료' : '입장 대기'}</li>)}
           </ul>
@@ -40,19 +42,23 @@ function QuizScreen({ state, config, onJoin, onSelect, onSubmit, onExit }: Props
       )
     }
     case 'starting':
-      return <><h3>게임 시작</h3><p role="timer">{secondsLeft(state.deadline, state.now)}초 후 첫 문제가 시작됩니다.</p></>
+      return <><h3 data-screen-title tabIndex={-1}>게임 시작</h3><p role="timer">{secondsLeft(state.deadline, state.now)}초 후 첫 문제가 시작됩니다.</p></>
     case 'question': {
       const question = config.questions[state.index]
+      const remaining = secondsLeft(state.deadline, state.now)
       const demoAnswered = state.now >= state.demoAnswerAt
       return (
         <>
           <div className="quiz-meta">
             <span>문제 {state.index + 1} / {config.questions.length}</span>
-            <span role="timer">남은 시간 {secondsLeft(state.deadline, state.now)}초</span>
+            <span className={remaining <= 5 ? 'quiz-timer ui-status ui-warning' : 'quiz-timer ui-status'} role="timer">
+              <progress aria-label="문제 남은 시간" value={remaining} max={config.questionMs / 1000} />
+              남은 시간 {remaining}초
+            </span>
           </div>
-          <form onSubmit={(event) => { event.preventDefault(); onSubmit(state.index) }}>
+          <form className="ui-stack" onSubmit={(event) => { event.preventDefault(); onSubmit(state.index) }}>
             <fieldset disabled={state.answer !== null}>
-              <legend>{question.prompt}</legend>
+              <legend data-screen-title tabIndex={-1}>{question.prompt}</legend>
               {question.choices.map((choice, index) => (
                 <label className="quiz-choice" key={choice}>
                   <input
@@ -63,13 +69,13 @@ function QuizScreen({ state, config, onJoin, onSelect, onSubmit, onExit }: Props
                 </label>
               ))}
             </fieldset>
-            <p role="status">
+            <p className="ui-status" role="status">
               응답 {(state.answer === null ? 0 : 1) + (demoAnswered ? config.demoParticipants.length : 0)} / {participantCount}
               {' · '}가상 참가자 {demoAnswered ? '제출 완료' : '응답 대기'}
             </p>
-            <button type="submit" disabled={state.selected === null || state.answer !== null}>
+            <div className="ui-actions"><button className="ui-button ui-primary" type="submit" disabled={state.selected === null || state.answer !== null}>
               {state.answer === null ? '답안 제출' : '제출 완료'}
-            </button>
+            </button></div>
           </form>
         </>
       )
@@ -78,9 +84,9 @@ function QuizScreen({ state, config, onJoin, onSelect, onSubmit, onExit }: Props
       const question = config.questions[state.index]
       return (
         <>
-          <h3>문제 {state.index + 1} 결과</h3>
-          <p>{state.correct ? '정답입니다.' : state.answer === null ? '시간 초과로 미응답 처리했습니다.' : '오답입니다.'}</p>
-          <dl>
+          <h3 data-screen-title tabIndex={-1}>문제 {state.index + 1} 결과</h3>
+          <p className={state.correct ? 'ui-status ui-success' : 'ui-status ui-error'}>{state.correct ? '정답입니다.' : state.answer === null ? '시간 초과로 미응답 처리했습니다.' : '오답입니다.'}</p>
+          <dl className="ui-card">
             <div><dt>정답</dt><dd>{question.choices[question.correct]}</dd></div>
             <div><dt>내 선택</dt><dd>{state.answer === null ? '미응답' : question.choices[state.answer]}</dd></div>
             <div><dt>가상 참가자</dt><dd>{state.demoAnswered ? question.choices[question.demoAnswer] : '미응답'}</dd></div>
@@ -93,14 +99,14 @@ function QuizScreen({ state, config, onJoin, onSelect, onSubmit, onExit }: Props
     case 'final':
       return (
         <>
-          <h3>{state.passed ? '퀴즈 성공' : '퀴즈 실패'}</h3>
-          <p>총 {config.questions.length}문항 · 최종 점수 {state.score}점</p>
-          <p role="status">
+          <h3 data-screen-title tabIndex={-1}>{state.passed ? '퀴즈 성공' : '퀴즈 실패'}</h3>
+          <p className="quiz-score ui-card">총 {config.questions.length}문항 · 최종 점수 <strong>{state.score}점</strong></p>
+          <p className={state.ticket.status === 'issued' ? 'ui-status ui-success' : 'ui-status'} role="status">
             {state.ticket.status === 'issued' ? `시연용 매칭권 ${state.ticket.count}장 획득`
               : state.ticket.status === 'pending' ? '시연용 매칭권 결과 확인 중'
               : '획득한 시연용 매칭권이 없습니다.'}
           </p>
-          <button type="button" disabled={state.ticket.status === 'pending'} onClick={onExit}>대학 공간으로 돌아가기</button>
+          <div className="ui-actions"><button className="ui-button ui-primary" type="button" disabled={state.ticket.status === 'pending'} onClick={onExit}>대학 공간으로 돌아가기</button></div>
         </>
       )
     case 'closed':
@@ -112,6 +118,7 @@ export function QuizDemo({ onClose, onAward }: { onClose: () => void; onAward: (
   const { state, send } = useDemoQuiz()
   const content = useRef<HTMLDivElement>(null)
   const { phase } = state
+  useScreenFocus(content, 'index' in state ? phase + ':' + state.index : phase)
   const credited = useRef(false)
   const ticketCount = state.phase === 'final' && state.ticket.status === 'issued' ? state.ticket.count : 0
 
@@ -123,11 +130,10 @@ export function QuizDemo({ onClose, onAward }: { onClose: () => void; onAward: (
 
   useEffect(() => {
     if (phase === 'closed') onClose()
-    else content.current?.focus({ preventScroll: true })
   }, [onClose, phase])
 
   return (
-    <div className="quiz-content" ref={content} tabIndex={-1}>
+    <div className="quiz-content ui-stack" ref={content}>
       <QuizScreen
         state={state}
         config={DEMO_QUIZ}

@@ -34,7 +34,7 @@ export function ChatPanel({ connected, entries, onSend, onFocusChange, onReturnT
       if (event.key !== 'Enter' || event.repeat || event.isComposing || event.keyCode === 229 || event.defaultPrevented) return
       const target = event.target
       if (target instanceof HTMLElement &&
-        (target.isContentEditable || target.closest('input, textarea, select, button, a'))) return
+        (target.isContentEditable || target.closest('dialog, input, textarea, select, button, a'))) return
       event.preventDefault()
       if (expanded) {
         input.current?.focus({ preventScroll: true })
@@ -84,7 +84,7 @@ export function ChatPanel({ connected, entries, onSend, onFocusChange, onReturnT
     <section className="chat-panel" aria-labelledby="chat-title">
       <div className="chat-heading">
         <h2 id="chat-title">채팅</h2>
-        <button type="button" aria-expanded={expanded} aria-controls="chat-content" onClick={() => {
+        <button className="ui-button" type="button" aria-expanded={expanded} aria-controls="chat-content" onClick={() => {
           if (expanded) onReturnToGame()
           setExpanded(!expanded)
         }}>
@@ -92,7 +92,7 @@ export function ChatPanel({ connected, entries, onSend, onFocusChange, onReturnT
         </button>
       </div>
       <div id="chat-content" className="chat-content" hidden={!expanded}>
-        <div ref={log} className="chat-log" role="log" aria-labelledby="chat-title" tabIndex={0}>
+        <div ref={log} className="chat-log ui-focus" role="log" aria-labelledby="chat-title" tabIndex={0}>
           {entries.length === 0 ? <p>아직 메시지가 없습니다.</p> : (
             <ul>
               {entries.map((entry) => (
@@ -108,7 +108,7 @@ export function ChatPanel({ connected, entries, onSend, onFocusChange, onReturnT
           )}
         </div>
         <form
-          className="chat-form"
+          className="chat-form ui-form-row"
           onSubmit={submit}
           onFocus={() => onFocusChange(true)}
           onBlur={(event) => {
@@ -116,7 +116,7 @@ export function ChatPanel({ connected, entries, onSend, onFocusChange, onReturnT
           }}
           onKeyDown={(event) => {
             event.stopPropagation()
-            if (event.key === 'Escape') {
+            if (event.key === 'Escape' && !composing.current && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
               event.preventDefault()
               onReturnToGame()
             }
@@ -124,6 +124,7 @@ export function ChatPanel({ connected, entries, onSend, onFocusChange, onReturnT
           onKeyUp={(event) => event.stopPropagation()}
         >
           <input
+            className="ui-input"
             ref={input}
             aria-label="채팅 메시지"
             value={draft}
@@ -134,12 +135,12 @@ export function ChatPanel({ connected, entries, onSend, onFocusChange, onReturnT
             onBlur={() => { composing.current = false }}
             onKeyDown={(event) => {
               if (event.key !== 'Enter') return
-              if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
               event.preventDefault()
+              if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
               if (!event.repeat) event.currentTarget.form?.requestSubmit()
             }}
           />
-          <button type="submit" disabled={!connected || pending || readChatText({ text: draft }) === null}>
+          <button className="ui-button ui-primary" type="submit" disabled={!connected || pending || readChatText({ text: draft }) === null}>
             전송
           </button>
         </form>

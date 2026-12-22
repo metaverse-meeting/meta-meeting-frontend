@@ -1,0 +1,13 @@
+.quiz-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ui-gap-sm); }
+.quiz-timer { display: inline-flex; gap: var(--ui-gap-sm); align-items: center; font-variant-numeric: tabular-nums; }
+.quiz-timer progress { width: 72px; accent-color: var(--ui-accent); }
+.quiz-content fieldset { margin: 0; padding: var(--ui-gap-sm); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); min-width: 0; }
+.quiz-content legend { padding: 0 4px; font-weight: 650; }
+.quiz-choice { display: flex; align-items: baseline; gap: var(--ui-gap-sm); padding: 8px; border: 1px solid transparent; border-radius: var(--ui-radius); }
+.quiz-choice:has(:checked) { background: var(--ui-success); border-color: var(--ui-accent); font-weight: 650; }
+.quiz-choice input { accent-color: var(--ui-accent); }
+.quiz-choice:has(:focus-visible) { outline: 3px solid var(--ui-focus); outline-offset: -2px; }
+.quiz-content dl { display: grid; gap: var(--ui-gap-sm); margin: 0; }
+.quiz-content dl div { display: grid; grid-template-columns: 6.25em minmax(0, 1fr); }
+.quiz-content dd { margin: 0; }
+.quiz-score strong { font-size: var(--ui-title); }

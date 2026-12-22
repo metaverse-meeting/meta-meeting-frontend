@@ -96,31 +96,6 @@ body {
   .hud-bottom .chat-panel { grid-row: 2; width: min(100%, var(--chat-width)); }
 }
 
-dialog {
-  border: 2px solid #557467;
-  border-radius: 8px;
-  background: #fff8e7;
-  color: #233c33;
-  box-sizing: border-box;
-  width: min(360px, calc(100% - 2 * var(--hud-inset)));
-  max-width: none;
-  max-height: calc(100dvh - 2 * var(--hud-inset));
-  overflow: auto;
-  overscroll-behavior: contain;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-
-dialog::backdrop { background: rgb(20 29 27 / 60%); }
-
-.quiz-dialog {
-  box-sizing: border-box;
-  width: min(480px, calc(100% - 2 * var(--hud-inset)));
-  max-width: none;
-  max-height: calc(100dvh - 24px);
-  padding: 20px;
-}
-
 .matching-menu {
   flex: 0 0 auto;
   display: grid;
@@ -131,29 +106,6 @@ dialog::backdrop { background: rgb(20 29 27 / 60%); }
   cursor: pointer;
 }
 .matching-menu span, .plaza-info p { color: var(--hud-muted); font-size: 13px; }
-.matching-content { outline: none; }
-.matching-list { list-style: none; padding: 0; }
-.matching-list li { padding: 8px 0; border-bottom: 1px solid #d4dacf; }
-.matching-list h3, .matching-list p { margin: 4px 0; }
-.matching-back { display: block; margin-top: 12px; }
-.demo-chat-log { max-height: 180px; overflow-y: auto; overflow-wrap: anywhere; }
-.demo-chat-form { display: flex; gap: 6px; }
-.demo-chat-form input { flex: 1; min-width: 0; }
-
-.quiz-dialog h2, .quiz-content h3 { margin: 0 0 12px; }
-.quiz-content { outline: none; }
-.quiz-meta { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-.quiz-content fieldset { margin: 0; border: 1px solid #96a79a; border-radius: 6px; padding: 10px; min-width: 0; }
-.quiz-content legend { padding: 0 6px; font-weight: 600; }
-.quiz-choice { display: flex; gap: 8px; padding: 8px; border-radius: 4px; }
-.quiz-choice:has(:checked) { background: #dce9d7; }
-.quiz-content dl { display: grid; gap: 6px; }
-.quiz-content dl div { display: grid; grid-template-columns: 100px 1fr; }
-.quiz-content dd { margin: 0; }
-.quiz-dialog button { padding: 6px 12px; }
-.interaction-close { margin-top: 12px; }
-
-
 .plaza-info h1 {
   margin: 0 0 4px;
   font-size: 18px;
@@ -231,35 +183,21 @@ dialog::backdrop { background: rgb(20 29 27 / 60%); }
   text-align: center;
 }
 
-.chat-form {
-  display: flex;
-  gap: 6px;
-  margin-top: 8px;
+.chat-form { margin-top: var(--ui-gap-sm); }
+
+.chat-panel {
+  --ui-surface: #263b33;
+  --ui-ink: var(--hud-ink);
+  --ui-border: #9fb4a7;
+  --ui-accent: #d3eadb;
+  --ui-accent-ink: #203a30;
+  --ui-focus: #c4e0ff;
 }
 
-.chat-form input,
-.chat-panel button {
-  border: 1px solid #8fa394;
-  border-radius: 4px;
+.chat-panel .ui-button, .chat-panel .ui-input {
+  min-height: 34px;
   padding: 4px 7px;
-  color: inherit;
-  background: #263b33;
-  font: inherit;
-  font-size: 13px;
-}
-
-.chat-form input {
-  flex: 1;
-  min-width: 0;
-}
-
-.chat-panel button {
-  cursor: pointer;
-}
-
-.chat-panel button:disabled {
-  opacity: 0.55;
-  cursor: default;
+  font-size: var(--ui-text-sm);
 }
 
 .chat-content > p {
