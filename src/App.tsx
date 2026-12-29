@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { GroupLobby } from './game/GroupLobby'
+import { AVAILABILITY_LABEL, INITIAL_LOBBY, readLobby, updateLobby } from './game/groupLobbyDemo'
 import { Modal } from './ui/Modal'
 import { ChatPanel } from './chat/ChatPanel'
 import { WhisperPanel } from './chat/WhisperPanel'
@@ -14,7 +16,6 @@ import type { Position } from './metaverse/prototypeProtocol'
 const SERVER_URL = import.meta.env.VITE_PROTOTYPE_SOCKET_URL || 'http://127.0.0.1:3001'
 const USE_STOMP = import.meta.env.VITE_REALTIME_TRANSPORT === 'stomp'
 const CHAT_ENTRY_LIMIT = 100
-const LOCAL_GROUP_LIMIT = 3
 const SHOW_COORDINATES = new URLSearchParams(window.location.search).get('coords') === '1'
 const STATUS_LABEL = {
   connecting: '연결 중',
@@ -37,6 +38,9 @@ function App() {
   const [connection, setConnection] = useState<ConnectionInfo>({ status: 'connecting', count: 0 })
   const [chat, setChat] = useState<ChatEntry[]>([])
   const [credentials, setCredentials] = useState<{ token: string }>()
+  const [lobby, dispatchLobby] = useReducer(updateLobby, INITIAL_LOBBY)
+  const campusLobby = space === 'plaza' ? undefined : readLobby(lobby, space)
+  const tickingLobby = !!lobby.session && lobby.now < lobby.session.startsAt
 
   const [nearbyPeer, setNearbyPeer] = useState<WhisperPeer>()
   const [selectedPeer, setSelectedPeer] = useState<WhisperPeer>()
@@ -61,6 +65,27 @@ function App() {
     setSelectedNearby(nearby)
     dispatchWhisper({ type: 'request', peer, direction: 'outgoing', nearby, now: performance.now() })
   }, [checkNearby])
+
+  // 포털과 그룹 복귀의 공통 공간 전환
+  const enterSpace = useCallback((destination: SpaceKey) => {
+    activeSpace.current = destination
+    setSelectedPeer(undefined)
+    dispatchWhisper({ type: 'end', notice: '' })
+    if (destination === 'plaza') multiplayer.current?.reconnect()
+    else multiplayer.current?.disconnect()
+    game.current?.enterSpace(destination)
+    chatFocused.current = false
+    setSpace(destination)
+    focusGame()
+  }, [focusGame])
+
+  useEffect(() => {
+    if (!tickingLobby) return
+    const interval = window.setInterval(() => {
+      if (dialogElement.current?.open) dispatchLobby({ type: 'tick', now: performance.now() })
+    }, 150)
+    return () => window.clearInterval(interval)
+  }, [tickingLobby])
 
   function openReport(name: string) {
     if (dialogOpen.current) return
@@ -112,16 +137,9 @@ function App() {
         onWhisper: requestWhisper,
         onInteract: (interaction) => {
           if (interaction.kind === 'portal') {
-            activeSpace.current = interaction.destination
-            setSelectedPeer(undefined)
-            dispatchWhisper({ type: 'end', notice: '' })
-            if (interaction.destination === 'plaza') multiplayer.current?.reconnect()
-            else multiplayer.current?.disconnect()
-            game.current?.enterSpace(interaction.destination)
-            chatFocused.current = false
-            setSpace(interaction.destination)
-            focusGame()
+            enterSpace(interaction.destination)
           } else {
+            if (interaction.kind === 'group') dispatchLobby({ type: 'clearNotice' })
             dialogOpen.current = true
             game.current?.setChatFocused(true)
             setDialog(interaction)
@@ -153,7 +171,7 @@ function App() {
       multiplayer.current = null
       game.current = null
     }
-  }, [checkNearby, credentials, focusGame, requestWhisper])
+  }, [checkNearby, credentials, enterSpace, requestWhisper])
 
   return (
     <main className="metaverse">
@@ -172,11 +190,11 @@ function App() {
               <p role="status">서버 {STATUS_LABEL[connection.status]} · 접속 인원 {connection.count}명</p>
               {connection.message && <p role="alert">{connection.message}</p>}
             </>
-          ) : <p role="status">{CAMPUSES_BY_KEY[space].place} · 모집 상태 미연동</p>}
+          ) : <p role="status">{CAMPUSES_BY_KEY[space].place} · {campusLobby && AVAILABILITY_LABEL[campusLobby.status]} (데모)</p>}
           {SHOW_COORDINATES && position && <p>좌표 X {position.x}, Y {position.y}</p>}
         </header>
         {!USE_STOMP && <div className="place-menu">
-          <p>남은 그룹 참여 <strong>{LOCAL_GROUP_LIMIT}회</strong> <small>로컬 기준</small></p>
+          <p>남은 그룹 참여 <strong>{lobby.remaining}회</strong> <small>데모</small></p>
           <button type="button" onClick={() => {
             if (dialogOpen.current) return
             dialogOpen.current = true
@@ -229,24 +247,36 @@ function App() {
           focusGame()
         }} onReport={openReport} />}
       {dialog && (
-        <Modal dialogRef={dialogElement} title={dialog.kind === 'report' ? '신고 안내' : dialog.name} wide={dialog.kind === 'places'} onClose={() => {
+        <Modal dialogRef={dialogElement} title={dialog.kind === 'report' ? '신고 안내' : dialog.name} wide={dialog.kind === 'places' || dialog.kind === 'group'} onClose={() => {
           dialogOpen.current = false
           chatFocused.current = false
           setDialog(undefined)
           game.current?.setChatFocused(false)
+          if (dialog.kind === 'group') {
+            dispatchLobby({ type: 'leave' })
+            if (campusLobby?.phase === 'started') enterSpace('plaza')
+          }
           focusGame()
         }}>
           {dialog.kind === 'places' && <div className="ui-stack">
-            <p className="ui-status">모집·자리 정보는 이벤트 서버 연결 후 표시됩니다.</p>
+            <p className="ui-status">로컬 모집 시연 · 남은 일일 참여 {lobby.remaining}회</p>
             <ul className="place-list ui-stack">
-              {CAMPUSES.map(({ key, name, place }) => (
-                <li className="ui-card" key={key}>
-                  <strong>{name}</strong><div>{place} · <span className="ui-muted">모집 상태 미연동</span></div>
+              {CAMPUSES.map(({ key, name, place }) => {
+                const campus = readLobby(lobby, key)
+                return <li className="ui-card" key={key}>
+                  <strong>{name}</strong><div>{place} · {AVAILABILITY_LABEL[campus.status]} · {campus.count}/4석</div>
+                  <div className="ui-muted">{campus.canJoin ? '참여 가능' :
+                    campus.status === 'open' && lobby.remaining === 0 ? '참여 횟수 소진' : '참여 불가'}</div>
                 </li>
-              ))}
+              })}
             </ul>
           </div>}
           {dialog.kind === 'report' && <p>{dialog.name}에 대한 신고 안내입니다. 신고 접수는 서버 연동 뒤 제공됩니다.</p>}
+          {dialog.kind === 'group' && space !== 'plaza' && campusLobby && <GroupLobby lobby={campusLobby}
+            remaining={lobby.remaining} notice={lobby.notice}
+            onJoin={(seat) => dispatchLobby({ type: 'join', campus: space, seat, now: performance.now() })}
+            onCancel={() => dispatchLobby({ type: 'leave' })}
+            onReturn={() => dialogElement.current?.close()} />}
           {dialog.kind === 'sign' && <p>{dialog.description}</p>}
         </Modal>
       )}
