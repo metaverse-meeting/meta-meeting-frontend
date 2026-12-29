@@ -238,7 +238,7 @@ function App() {
   }
 
   return (
-    <main className="metaverse">
+    <main className={space === 'plaza' ? 'metaverse' : 'metaverse metaverse-campus'}>
       <div
         className="plaza-game"
         ref={gameHost}

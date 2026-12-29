@@ -2,7 +2,7 @@ export type Position = { x: number; y: number }
 export type Rect = Position & { width: number; height: number }
 export type Obstacle = Rect & { kind: 'house' | 'tree' | 'fountain' | 'bench'; color?: string }
 
-export type MapGeometry = { width: number; height: number; obstacles: readonly Obstacle[]; sceneryHeight?: number }
+export type MapGeometry = { width: number; height: number; obstacles: readonly Obstacle[] }
 
 export const WORLD_WIDTH = 1152
 export const WORLD_HEIGHT = 768
@@ -71,7 +71,7 @@ export const PLAZA_GEOMETRY = { width: WORLD_WIDTH, height: WORLD_HEIGHT, obstac
 
 // 공유 발밑 충돌 판정
 export function canStand(x: number, y: number, map: MapGeometry = PLAZA_GEOMETRY): boolean {
-  return x >= MIN_X && x <= map.width - FOOT_RADIUS && y >= (map.sceneryHeight ?? 0) + MIN_Y && y <= map.height - FOOT_RADIUS &&
+  return x >= MIN_X && x <= map.width - FOOT_RADIUS && y >= MIN_Y && y <= map.height - FOOT_RADIUS &&
     !map.obstacles.some((rect) =>
       x + FOOT_RADIUS > rect.x && x - FOOT_RADIUS < rect.x + rect.width &&
       y + FOOT_RADIUS > rect.y && y - FOOT_RADIUS < rect.y + rect.height,
@@ -85,7 +85,7 @@ export function moveOnPlaza(position: Position, dx: number, dy: number, map: Map
   for (let step = 0; step < steps; step++) {
     const nextX = Math.max(MIN_X, Math.min(map.width - FOOT_RADIUS, x + dx / steps))
     if (canStand(nextX, y, map)) x = nextX
-    const nextY = Math.max((map.sceneryHeight ?? 0) + MIN_Y, Math.min(map.height - FOOT_RADIUS, y + dy / steps))
+    const nextY = Math.max(MIN_Y, Math.min(map.height - FOOT_RADIUS, y + dy / steps))
     if (canStand(x, nextY, map)) y = nextY
   }
   return { x, y }

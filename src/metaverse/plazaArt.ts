@@ -17,9 +17,9 @@ function canvasBrush(scene: Phaser.Scene, key: string, width: number, height: nu
   return { ctx, paint, finish: () => texture.refresh() }
 }
 
-function drawGround(scene: Phaser.Scene, space: Space, ground: 'round' | 'legacy' | 'campus', artwork?: string) {
+function drawGround(scene: Phaser.Scene, space: Space, ground: 'round' | 'legacy' | 'campus') {
   const { width, height, walkways, courtyard } = space
-  const key = (space.sceneryHeight ? artwork : ground) + '-ground'
+  const key = ground + '-ground'
   if (scene.textures.exists(key)) return scene.add.image(0, 0, key).setOrigin(0).setScale(PIXEL).setDepth(-1)
   const { ctx, paint: p, finish } = canvasBrush(scene, key, width, height)
   p(0, 0, width, height, '#a8cb77')
@@ -70,22 +70,8 @@ function drawGround(scene: Phaser.Scene, space: Space, ground: 'round' | 'legacy
     p(x - 3, top + 36, 12, courtHeight - 70, '#86ab69')
     for (let y = top + 40; y < top + courtHeight - 34; y += 14) p(x, y, 6, 4, y % 3 ? '#f6b39c' : '#f7dc85')
   }
-  if (artwork && space.sceneryHeight) {
-    const image = scene.textures.get(artwork).getSourceImage()
-    if (image instanceof HTMLImageElement || image instanceof HTMLCanvasElement) drawCampusScenery(ctx, image, width, space.sceneryHeight)
-  }
   finish()
   return scene.add.image(0, 0, key).setOrigin(0).setScale(PIXEL).setDepth(-1)
-}
-
-// 통행 영역 위쪽에 들어가는 캠퍼스 경관
-function drawCampusScenery(ctx: CanvasRenderingContext2D, image: HTMLImageElement | HTMLCanvasElement, width: number, height: number) {
-  const cropHeight = image.width * height / width
-  const cropBottom = image.height * 0.69
-  ctx.imageSmoothingEnabled = false
-  ctx.drawImage(image, 0, cropBottom - cropHeight, image.width, cropHeight, 0, 0, width / PIXEL, height / PIXEL)
-  ctx.fillStyle = '#c4aa7f'
-  ctx.fillRect(0, height / PIXEL - 2, width / PIXEL, 2)
 }
 
 // 원형 광장과 갈래길 배치
@@ -199,10 +185,11 @@ function bench(p: Brush) {
 
 // 광장 지면 및 장애물 텍스처 배치
 export function renderSpace(scene: Phaser.Scene, space: Space, ground: 'round' | 'legacy' | 'campus', artwork?: string) {
-  const objects: Phaser.GameObjects.GameObject[] = [drawGround(scene, space, ground, artwork)]
-  for (const obstacle of space.obstacles) {
+  const objects: Phaser.GameObjects.GameObject[] = [artwork
+    ? scene.add.image(0, 0, artwork).setOrigin(0).setDepth(-1)
+    : drawGround(scene, space, ground)]
+  for (const obstacle of artwork ? [] : space.obstacles) {
     const { kind, x, y, width, height } = obstacle
-    if (space.sceneryHeight && y + height <= space.sceneryHeight) continue
     const key = `plaza-${kind}-${obstacle.color ?? ''}`
     if (!scene.textures.exists(key)) {
       const size = kind === 'tree' ? [54, 66] : kind === 'bench' ? [46, 26] : [width + 6, height]
@@ -224,12 +211,14 @@ export function renderSpace(scene: Phaser.Scene, space: Space, ground: 'round' |
     const color = Phaser.Display.Color.HexStringToColor(target.color).color
     const x = target.x
     const y = target.y
-    const marker = scene.add.rectangle(x, y, 34, 22, color).setStrokeStyle(3, 0x344b45).setDepth(y)
+    const marker = scene.add.rectangle(x, y, artwork ? 24 : 34, artwork ? 8 : 22, color)
+      .setStrokeStyle(3, 0x344b45).setDepth(artwork ? 0 : y)
     const label = scene.add.text(x, y + 16, target.name, {
-      fontFamily: 'system-ui, sans-serif', fontSize: '13px', color: '#fff8dc', backgroundColor: '#263c33',
-      padding: { x: 4, y: 2 }, align: 'center', wordWrap: { width: 122, useAdvancedWrap: true },
+      fontFamily: 'system-ui, sans-serif', fontSize: artwork ? '24px' : '13px', color: '#fff8dc', backgroundColor: '#263c33',
+      padding: { x: 4, y: 2 }, align: 'center', wordWrap: { width: artwork ? 225 : 122, useAdvancedWrap: true },
     }).setOrigin(0.5, 0).setDepth(9999)
-    objects.push(marker, scene.add.rectangle(x, y - 3, 24, 5, 0xffedbb).setDepth(y + 1), label)
+    objects.push(marker, label)
+    if (!artwork) objects.push(scene.add.rectangle(x, y - 3, 24, 5, 0xffedbb).setDepth(y + 1))
     labels.push({ target, marker, label })
   }
   return { objects, labels }

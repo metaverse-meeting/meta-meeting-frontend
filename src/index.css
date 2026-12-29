@@ -115,6 +115,17 @@ body {
 }
 .place-list { list-style: none; margin: 0; padding: 0; }
 .plaza-info p { color: var(--hud-muted); font-size: 13px; }
+.metaverse-campus .plaza-info,
+.metaverse-campus .place-menu {
+  --hud-surface: #fffaf2;
+  --hud-ink: #203247;
+  --hud-muted: #344b60;
+  --hud-border: #40556c;
+}
+.metaverse-campus .plaza-info {
+  border-radius: 14px;
+  box-shadow: 0 3px #263449;
+}
 .plaza-info h1 {
   margin: 0 0 4px;
   font-size: 18px;

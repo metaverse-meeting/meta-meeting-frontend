@@ -59,6 +59,30 @@ export const SPACES: Record<SpaceKey, Space> = {
   },
 }
 
+// Figma 캠퍼스 프레임 기준 이동 영역과 상호작용 좌표
+export function getDesignCampus(key: Exclude<SpaceKey, 'plaza'>): Space {
+  const fallback = SPACES[key]
+  return {
+    ...fallback,
+    width: 1440,
+    height: 1024,
+    spawn: { x: 720, y: 800 },
+    obstacles: [
+      { kind: 'house', x: 0, y: 0, width: 1440, height: 546 },
+      { kind: 'tree', x: 0, y: 808, width: 181, height: 216 },
+      { kind: 'tree', x: 0, y: 848, width: 216, height: 176 },
+      { kind: 'tree', x: 1259, y: 808, width: 181, height: 216 },
+      { kind: 'tree', x: 1224, y: 848, width: 216, height: 176 },
+    ],
+    interactions: fallback.interactions.map((target) => ({
+      ...target,
+      ...(target.kind === 'group' ? { x: 920, y: 745 } :
+        target.kind === 'portal' ? { x: 720, y: 940 } : { x: 390, y: 745 }),
+      range: 72,
+    })),
+  }
+}
+
 export const LEGACY_PLAZA: Space = { ...SPACES.plaza, ...LEGACY_PLAZA_GEOMETRY, walkways: WALKWAYS, interactions: [] }
 
 // 범위 안에서 가장 가까운 상호작용 대상
