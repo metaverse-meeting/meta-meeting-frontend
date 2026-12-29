@@ -102,7 +102,10 @@ test('STOMP authenticates, enters after personal subscriptions, restores a snaps
   client.receive(DESTINATION.chat, 'SPACE_MESSAGE', { userId: 1, nickname: '나', content: '안녕하세요' })
   assert.equal(entries[0]?.kind === 'message' && entries[0].own, true)
   client.receive(DESTINATION.errors, 'ERROR', { code: 'CHAT_RATE_LIMITED', message: '메시지 제한' })
-  assert.equal(connection?.message, '메시지 제한')
+  assert.equal(connection?.message, '채팅 전송 횟수가 제한됐습니다.')
+  client.receive(DESTINATION.errors, 'ERROR', { code: 'FORBIDDEN', message: 'raw internal detail' })
+  assert.match(connection?.message ?? '', /접근 권한/)
+  assert.equal(connection?.message?.includes('raw internal detail'), false)
   client.receive(DESTINATION.presence, 'LEFT', { userId: 2 })
   assert.equal(connection?.count, 1)
   client.receive(DESTINATION.presence, 'JOINED', peer)
@@ -125,4 +128,25 @@ test('STOMP authenticates, enters after personal subscriptions, restores a snaps
   assert.equal(client.active, false)
   assert.equal(client.subscriptions.size, 0)
   assert.equal(connection?.status, 'disconnected')
+  assert.equal(connection?.action, 'session-replaced')
+})
+
+test('STOMP permission failure preserves an empty world and requests credential review', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response('raw private error', { status: 403 }))
+  const client = new FakeClient()
+  let connection: ConnectionInfo | undefined
+  const session = createStompMultiplayer({
+    brokerURL: 'ws://localhost/ws', apiURL: 'http://localhost/api/v1', getAccessToken: () => 'local-test-token',
+    onConnection: (info) => { connection = info }, onChatEntry: () => {},
+  }, client)
+  t.after(() => session.destroy())
+
+  await client.connect()
+  assert.equal(connection?.status, 'disconnected')
+  assert.equal(connection?.action, 'check-token')
+  assert.match(connection?.message ?? '', /접근 권한/)
+  assert.equal(session.getWorld().self, null)
+  assert.deepEqual(client.published, [])
+  session.reconnect()
+  assert.equal(client.active, false)
 })

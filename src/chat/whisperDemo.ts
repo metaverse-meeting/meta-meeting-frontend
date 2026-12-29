@@ -15,7 +15,8 @@ export const EMPTY_WHISPER: WhisperState = { retry: {}, notice: '' }
 
 type Action =
   | { type: 'request'; peer: WhisperPeer; direction: Direction; now: number; nearby: boolean }
-  | { type: 'observe' | 'accept' | 'reject'; now: number; nearby: boolean }
+  | { type: 'observe'; now: number; nearby: boolean; interrupted?: 'self' | 'peer' }
+  | { type: 'accept' | 'reject'; now: number; nearby: boolean }
   | { type: 'send'; text: string; nearby: boolean }
   | { type: 'end'; notice: string }
 
@@ -36,7 +37,12 @@ export function updateWhisper(state: WhisperState, action: Action): WhisperState
   }
   if (action.type === 'end') return { ...state, session: undefined, notice: action.notice }
   if (!session) return state
-  if (!action.nearby) return { ...state, session: undefined, notice: '상대가 멀어지거나 광장을 떠나 귓속말이 종료됐습니다.' }
+  if (action.type === 'observe' && action.interrupted) return {
+    ...state, session: undefined, notice: action.interrupted === 'self'
+      ? '광장 연결이 끊겨 귓속말이 종료됐습니다.'
+      : '상대가 광장을 떠나거나 연결이 끊겨 귓속말이 종료됐습니다.',
+  }
+  if (!action.nearby) return { ...state, session: undefined, notice: '상대가 멀어져 귓속말이 종료됐습니다.' }
   if (session.phase === 'pending' && 'now' in action && action.now >= session.deadline) {
     return { ...state, session: undefined, notice: '귓속말 요청이 만료됐습니다.' }
   }

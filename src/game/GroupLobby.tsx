@@ -9,11 +9,12 @@ type Props = {
   notice: string
   onJoin: (seat: SeatType) => void
   onCancel: () => void
+  onCancelDemo?: () => void
 }
 
 const SEAT_LABEL = { women: '여성', men: '남성' }
 
-export function GroupLobby({ lobby, remaining, notice, onJoin, onCancel }: Props) {
+export function GroupLobby({ lobby, remaining, notice, onJoin, onCancel, onCancelDemo }: Props) {
   const [seat, setSeat] = useState<SeatType>('women')
   const root = useRef<HTMLDivElement>(null)
   useScreenFocus(root, lobby.phase)
@@ -63,7 +64,9 @@ export function GroupLobby({ lobby, remaining, notice, onJoin, onCancel }: Props
       {lobby.phase === 'waiting' && <p role="status">{lobby.count}/4명 · 네 명이 모이면 카운트다운을 시작합니다.</p>}
       {lobby.phase === 'countdown' && <p className="ui-status" role="timer">{lobby.seconds}초 뒤 그룹 대화를 시작합니다.</p>}
       {(lobby.phase === 'waiting' || lobby.phase === 'countdown') &&
-        <div className="ui-actions"><button type="button" className="ui-button" onClick={onCancel}>대기 취소</button></div>}
+        <div className="ui-actions"><button type="button" className="ui-button" onClick={onCancel}>대기 취소</button>
+          {onCancelDemo && <button type="button" className="ui-button" onClick={onCancelDemo}>가상 그룹 취소</button>}
+        </div>}
     </div>
   )
 }

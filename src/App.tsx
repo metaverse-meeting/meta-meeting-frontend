@@ -2,6 +2,9 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { GroupConversation } from './game/GroupConversation'
 import { GroupLobby } from './game/GroupLobby'
 import { AVAILABILITY_LABEL, INITIAL_LOBBY, readLobby, updateLobby } from './game/groupLobbyDemo'
+import { SafetyNotice } from './ui/SafetyNotice'
+import { safetyLog } from './game/safetyEvents'
+import { SHOW_SAFETY_DEMO } from './game/safetyDemo'
 import { Modal } from './ui/Modal'
 import { ChatPanel } from './chat/ChatPanel'
 import { WhisperPanel } from './chat/WhisperPanel'
@@ -34,11 +37,12 @@ function App() {
   const dialogElement = useRef<HTMLDialogElement>(null)
   const [space, setSpace] = useState<SpaceKey>('plaza')
   const [target, setTarget] = useState<Interaction>()
-  const [dialog, setDialog] = useState<Exclude<Interaction, { kind: 'portal' }> | { kind: 'places' | 'report'; name: string }>()
+  const [dialog, setDialog] = useState<Exclude<Interaction, { kind: 'portal' }> | { kind: 'places' | 'report' | 'support'; name: string }>()
   const [position, setPosition] = useState<Position | null>(null)
   const [connection, setConnection] = useState<ConnectionInfo>({ status: 'connecting', count: 0 })
   const [chat, setChat] = useState<ChatEntry[]>([])
   const [credentials, setCredentials] = useState<{ token: string }>()
+  const groupCancelled = useRef(false)
   const [groupExitRequested, setGroupExitRequested] = useState(false)
   const [lobby, dispatchLobby] = useReducer(updateLobby, INITIAL_LOBBY)
   const campusLobby = space === 'plaza' ? undefined : readLobby(lobby, space)
@@ -49,6 +53,7 @@ function App() {
   const [selectedPeer, setSelectedPeer] = useState<WhisperPeer>()
   const [selectedNearby, setSelectedNearby] = useState(false)
   const [whisper, dispatchWhisper] = useReducer(updateWhisper, EMPTY_WHISPER)
+  const whisperWasOpen = useRef(false)
   const whisperPeer = whisper.session?.peer ?? selectedPeer
 
   const setChatFocus = useCallback((focused: boolean) => {
@@ -92,19 +97,27 @@ function App() {
     return () => window.clearInterval(interval)
   }, [tickingLobby])
 
-  function openReport(name: string) {
+  function openSupport(kind: 'report' | 'support', name: string) {
     if (dialogOpen.current) return
     dialogOpen.current = true
     game.current?.setChatFocused(true)
-    setDialog({ kind: 'report', name })
+    if (kind === 'report') safetyLog.record('report_opened')
+    setDialog({ kind, name })
   }
+
+  useEffect(() => {
+    if (whisperWasOpen.current && !whisper.session) safetyLog.record('whisper_ended')
+    whisperWasOpen.current = Boolean(whisper.session)
+  }, [whisper.session])
 
   useEffect(() => {
     if (!whisperPeer) return
     const interval = window.setInterval(() => {
       const nearby = checkNearby(whisperPeer)
       setSelectedNearby(nearby)
-      dispatchWhisper({ type: 'observe', nearby, now: performance.now() })
+      const world = multiplayer.current?.getWorld()
+      const interrupted = !world?.self ? 'self' : !world.peers.has(whisperPeer.id) ? 'peer' : undefined
+      dispatchWhisper({ type: 'observe', nearby, interrupted, now: performance.now() })
     }, 200)
     return () => window.clearInterval(interval)
   }, [checkNearby, whisperPeer])
@@ -114,6 +127,20 @@ function App() {
     if (!host) return
 
     let disposed = false
+    let failed = false
+    let pageLeaving = false
+    const onConnection = (info: ConnectionInfo) => {
+      if (disposed) return
+      setConnection(info)
+      if (activeSpace.current !== 'plaza' || pageLeaving) return
+      if (info.status === 'disconnected' && !failed) {
+        failed = true
+        safetyLog.record('connection_failed')
+      } else if (info.status === 'connected' && failed) {
+        failed = false
+        safetyLog.record('connection_restored')
+      }
+    }
     // StrictMode 중복 초기화 방지
     const frame = requestAnimationFrame(() => {
       const onChatEntry = (entry: ChatEntry) => {
@@ -126,10 +153,10 @@ function App() {
           brokerURL: import.meta.env.VITE_STOMP_WS_URL || 'ws://localhost:8080/ws',
           apiURL: import.meta.env.VITE_BACKEND_API_URL || 'http://localhost:8080/api/v1',
           getAccessToken: () => credentials?.token,
-          onConnection: setConnection,
+          onConnection,
           onChatEntry,
         })
-        : createMultiplayer(SERVER_URL, setConnection, onChatEntry)
+        : createMultiplayer(SERVER_URL, onConnection, onChatEntry)
       game.current = createMetaverseGame(host, (nextPosition) => {
         if (SHOW_COORDINATES && !disposed) setPosition(nextPosition)
       }, multiplayer.current, USE_STOMP ? undefined : {
@@ -159,8 +186,12 @@ function App() {
     })
 
     // 페이지 이탈 시 연결 종료 및 뒤로가기 캐시 복원
-    const disconnect = () => multiplayer.current?.disconnect()
+    const disconnect = () => {
+      pageLeaving = true
+      multiplayer.current?.disconnect()
+    }
     const reconnect = (event: PageTransitionEvent) => {
+      pageLeaving = false
       if (event.persisted && activeSpace.current === 'plaza') multiplayer.current?.reconnect()
     }
     window.addEventListener('pagehide', disconnect)
@@ -194,6 +225,7 @@ function App() {
             <>
               <p role="status">서버 {STATUS_LABEL[connection.status]} · 접속 인원 {connection.count}명</p>
               {connection.message && <p role="alert">{connection.message}</p>}
+              {connection.action === 'retry' && <button type="button" className="connection-retry ui-button" onClick={() => multiplayer.current?.reconnect()}>다시 연결</button>}
             </>
           ) : <p role="status">{CAMPUSES_BY_KEY[space].place} · {campusLobby && AVAILABILITY_LABEL[campusLobby.status]} (데모)</p>}
           {SHOW_COORDINATES && position && <p>좌표 X {position.x}, Y {position.y}</p>}
@@ -206,6 +238,7 @@ function App() {
             game.current?.setChatFocused(true)
             setDialog({ kind: 'places', name: '대학별 장소 현황' })
           }}>장소 현황</button>
+          <button type="button" onClick={() => openSupport('support', '신고·문의')}>신고·문의</button>
         </div>}
         {USE_STOMP && (
           <form className="stomp-auth" onSubmit={(event) => {
@@ -220,6 +253,7 @@ function App() {
           }}>
             <label>테스트 Access Token <input name="accessToken" type="password" autoComplete="off" required /></label>
             <button type="submit">연결</button>
+            <button type="button" onClick={() => openSupport('support', '신고·문의')}>신고·문의</button>
           </form>
         )}
       </div>
@@ -239,7 +273,7 @@ function App() {
           connected={connection.status === 'connected'}
           entries={chat}
           demoReplies={!USE_STOMP}
-          onReport={openReport}
+          onReport={(name) => openSupport('report', name)}
           onSend={(draft) => multiplayer.current?.sendChat(draft) ?? Promise.resolve('disconnected')}
           onReturnToGame={focusGame}
           onFocusChange={setChatFocus}
@@ -250,7 +284,7 @@ function App() {
           dispatchWhisper({ type: 'end', notice: '' })
           setSelectedPeer(undefined)
           focusGame()
-        }} onReport={openReport} />}
+        }} onReport={(name) => openSupport('report', name)} />}
       {dialog && (
         <Modal dialogRef={dialogElement} title={dialog.kind === 'report' ? '신고 안내' : dialog.name} wide={dialog.kind === 'places' || dialog.kind === 'group'}
           onRequestClose={groupInProgress ? () => setGroupExitRequested(true) : undefined} onClose={() => {
@@ -261,7 +295,11 @@ function App() {
           if (dialog.kind === 'group') {
             setGroupExitRequested(false)
             dispatchLobby({ type: 'leave' })
-            if (campusLobby?.phase === 'started') enterSpace('plaza')
+            if (campusLobby?.phase === 'started') {
+              safetyLog.record(groupCancelled.current ? 'group_cancelled_demo' : 'session_exited')
+              enterSpace('plaza')
+            } else if (lobby.session) safetyLog.record('group_wait_cancelled')
+            groupCancelled.current = false
           }
           focusGame()
         }}>
@@ -278,15 +316,26 @@ function App() {
               })}
             </ul>
           </div>}
-          {dialog.kind === 'report' && <p>{dialog.name}에 대한 신고 안내입니다. 신고 접수는 서버 연동 뒤 제공됩니다.</p>}
+          {dialog.kind === 'report' && <SafetyNotice initialKind="report" />}
+          {dialog.kind === 'support' && <SafetyNotice />}
           {groupInProgress && campusLobby && lobby.session && <GroupConversation seats={campusLobby.seats}
             startedAt={lobby.session.startsAt} setIndex={INITIAL_LOBBY.remaining - lobby.remaining - 1}
             exitRequested={groupExitRequested} onAskExit={() => setGroupExitRequested(true)} onStay={() => setGroupExitRequested(false)}
-            onExit={() => dialogElement.current?.close()} onPairSpace={showPairSpace} />}
+            onExit={() => dialogElement.current?.close()} onPairSpace={showPairSpace}
+            onCancelDemo={SHOW_SAFETY_DEMO ? () => {
+              groupCancelled.current = true
+              dialogElement.current?.close()
+            } : undefined} />}
           {dialog.kind === 'group' && !groupInProgress && space !== 'plaza' && campusLobby && <GroupLobby lobby={campusLobby}
             remaining={lobby.remaining} notice={lobby.notice}
             onJoin={(seat) => dispatchLobby({ type: 'join', campus: space, seat, now: performance.now() })}
-            onCancel={() => dispatchLobby({ type: 'leave' })} />}
+            onCancel={() => {
+              safetyLog.record('group_wait_cancelled')
+              dispatchLobby({ type: 'leave' })
+            }} onCancelDemo={SHOW_SAFETY_DEMO ? () => {
+              safetyLog.record('group_cancelled_demo')
+              dispatchLobby({ type: 'cancelDemo' })
+            } : undefined} />}
           {dialog.kind === 'sign' && <p>{dialog.description}</p>}
         </Modal>
       )}

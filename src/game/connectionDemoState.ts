@@ -23,7 +23,7 @@ export type ConnectionConfig = {
 }
 
 export type ConnectionAction =
-  | { type: 'tick'; now: number }
+  | { type: 'tick'; now: number; interrupted?: boolean }
   | { type: 'submitBallot'; target: number | null; now: number }
   | { type: 'enterPair'; now: number }
   | { type: 'keepPrivate'; now: number }
@@ -76,7 +76,7 @@ export function advanceConnection(config: ConnectionConfig, state: ConnectionSta
       break
     case 'consentSent':
       if (now >= state.deadlineAt) return { phase: 'private', reason: 'timeout' }
-      if (action.type === 'tick' && now - state.submittedAt >= config.timing.result) {
+      if (action.type === 'tick' && !action.interrupted && now - state.submittedAt >= config.timing.result) {
         if (config.scenario === 'decline') return { phase: 'private', reason: 'declined' }
         if (config.scenario === 'mutual') return { phase: 'released', contact: 'sseomple_demo_' + (state.peer + 1) }
       }

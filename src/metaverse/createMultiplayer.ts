@@ -6,9 +6,10 @@ import {
 
 const ACK_TIMEOUT_MS = 250
 const CHAT_ACK_TIMEOUT_MS = 2000
+const SNAPSHOT_TIMEOUT_MS = 8000
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected'
-export type ConnectionInfo = { status: ConnectionStatus; count: number; message?: string }
+export type ConnectionInfo = { status: ConnectionStatus; count: number; message?: string; action?: 'retry' | 'check-token' | 'session-replaced' }
 export type World = { self: Player | null; peers: ReadonlyMap<string, Player> }
 export type ChatEntry =
   | (ChatMessage & { kind: 'message'; own: boolean })
@@ -37,20 +38,31 @@ export function createMultiplayer(
   let acknowledged: PlayerPose | undefined
   let pending = false
   let lastSentAt = -Infinity
+  let snapshotTimeout: ReturnType<typeof setTimeout> | undefined
 
-  function report(status: ConnectionStatus) {
-    onConnection({ status, count: world.self ? world.peers.size + 1 : 0 })
+  function report(status: ConnectionStatus, message?: string, action?: ConnectionInfo['action']) {
+    onConnection({ status, count: world.self ? world.peers.size + 1 : 0, message, action })
   }
 
-  function reset(status: ConnectionStatus) {
+  function reset(message: string) {
+    clearTimeout(snapshotTimeout)
     world = { self: null, peers: new Map() }
     latest = acknowledged = undefined
     pending = false
-    report(status)
+    report('disconnected', message, 'retry')
   }
+
+  socket.on('connect', () => {
+    clearTimeout(snapshotTimeout)
+    snapshotTimeout = setTimeout(() => {
+      socket.disconnect()
+      reset('광장 사용자 목록을 받지 못했습니다. 연결을 다시 시도해 주세요.')
+    }, SNAPSHOT_TIMEOUT_MS)
+  })
 
   socket.on('session:init', (session) => {
     if (!isSessionInit(session) || session.self.id !== socket.id) return
+    clearTimeout(snapshotTimeout)
     const peers = new Map<string, Player>()
     for (const player of session.players) {
       if (player.id !== session.self.id) peers.set(player.id, player)
@@ -95,8 +107,8 @@ export function createMultiplayer(
     onChatEntry?.({ ...message, kind: 'message', own: message.senderId === world.self.id })
   })
 
-  socket.on('disconnect', () => reset('disconnected'))
-  socket.on('connect_error', () => reset('disconnected'))
+  socket.on('disconnect', () => reset('광장 연결이 끊겼습니다.'))
+  socket.on('connect_error', () => reset('광장 서버에 연결할 수 없습니다.'))
   socket.io.on('reconnect_attempt', () => report('connecting'))
 
   const timer = setInterval(() => {
@@ -146,6 +158,7 @@ export function createMultiplayer(
       socket.disconnect()
     },
     reconnect() {
+      if (socket.connected) return
       report('connecting')
       socket.connect()
     },
@@ -155,6 +168,7 @@ export function createMultiplayer(
     },
     destroy() {
       clearInterval(timer)
+      clearTimeout(snapshotTimeout)
       socket.io.off('reconnect_attempt')
       socket.removeAllListeners()
       socket.disconnect()

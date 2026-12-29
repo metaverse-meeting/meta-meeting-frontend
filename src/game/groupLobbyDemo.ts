@@ -25,6 +25,7 @@ type LobbyAction =
   | { type: 'join'; campus: Campus; seat: SeatType; now: number }
   | { type: 'tick'; now: number }
   | { type: 'leave' }
+  | { type: 'cancelDemo' }
   | { type: 'clearNotice' }
 
 // 참가 가능 여부와 좌석 스냅샷
@@ -69,6 +70,9 @@ export function updateLobby(state: LobbyState, action: LobbyAction): LobbyState 
       if (!state.session) return state
       return { ...state, session: undefined, notice: state.now < state.session.startsAt
         ? '대기를 취소했습니다. 데모 참여 횟수는 차감되지 않았습니다.' : '' }
+    case 'cancelDemo':
+      if (!state.session || state.now >= state.session.startsAt) return state
+      return { ...state, session: undefined, notice: '시연 중 그룹이 취소됐습니다. 데모 참여 횟수는 차감되지 않았습니다.' }
     case 'clearNotice':
       return state.notice ? { ...state, notice: '' } : state
   }
