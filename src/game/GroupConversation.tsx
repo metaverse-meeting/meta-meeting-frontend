@@ -113,7 +113,7 @@ export function GroupConversation({ seats, campusBackdrop, startedAt, setIndex, 
           <p><strong>{question.prompt}</strong></p>
           <div className="group-choices">
             {([['A', question.a], ['B', question.b], ['skip', '선택 안 함']] as const).map(([choice, label]) => (
-              <button key={choice} type="button" className="ui-button" onClick={() => dispatch({ type: 'choose', choice, now: performance.now() })}>
+              <button key={choice} type="button" className="ui-button ui-choice" onClick={() => dispatch({ type: 'choose', choice, now: performance.now() })}>
                 {choice === 'skip' ? label : choice + '. ' + label}
               </button>
             ))}

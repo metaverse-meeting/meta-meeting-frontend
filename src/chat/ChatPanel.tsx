@@ -202,7 +202,7 @@ export function ChatPanel({ connected, entries, demoReplies, onReport, onSend, o
             전송
           </button>
         </form>
-        {(!connected || error) && <p role="status">{connected ? error : '서버 연결을 기다리는 중입니다.'}</p>}
+        {(!connected || error) && <p className={connected ? 'ui-status ui-error' : 'ui-status'} role="status">{connected ? error : '서버 연결을 기다리는 중입니다.'}</p>}
       </div>
     </section>
   )
