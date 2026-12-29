@@ -4,10 +4,17 @@ import { placeLabel } from './labelPlacement'
 import { moveOnPlaza, type Rect } from './plazaMap'
 import { LEGACY_PLAZA, SPACES, findInteraction, type Interaction, type SpaceKey } from './spaces'
 import { avatarTexture, renderSpace } from './plazaArt'
+import { WHISPER_RANGE, type WhisperPeer } from '../chat/whisperDemo'
 import type { ChatMessage, Facing, Player, Position } from './prototypeProtocol'
 
 const LOCAL_WORLD: World = { self: null, peers: new Map() }
-type Interactions = { onTarget(target?: Interaction): void; onInteract(target: Interaction): void }
+type Interactions = {
+  onTarget(target?: Interaction): void
+  onInteract(target: Interaction): void
+  onNearbyPeer(peer?: WhisperPeer): void
+  onSelectPeer(peer: WhisperPeer): void
+  onWhisper(peer: WhisperPeer): void
+}
 
 const MOVE_SPEED = 200
 const POSITION_INTERVAL_MS = 100
@@ -44,6 +51,7 @@ class MetaverseScene extends Phaser.Scene {
   private spaceKey: SpaceKey = 'plaza'
   private mapView!: ReturnType<typeof renderSpace>
   private target?: Interaction
+  private nearbyPeer?: WhisperPeer
   private readonly interactions?: Interactions
 
   constructor(onPosition: (position: Position) => void, multiplayer: Multiplayer, interactions?: Interactions) {
@@ -71,10 +79,12 @@ class MetaverseScene extends Phaser.Scene {
 
     const keyboard = this.input.keyboard!
     keyboard.on('keydown-E', this.onInteractKey, this)
+    keyboard.on('keydown-Q', this.onWhisperKey, this)
     const clearTouch = () => this.touchDirections.clear()
     this.game.events.on(Phaser.Core.Events.BLUR, clearTouch)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       keyboard.off('keydown-E', this.onInteractKey, this)
+      keyboard.off('keydown-Q', this.onWhisperKey, this)
       this.game.events.off(Phaser.Core.Events.BLUR, clearTouch)
     })
     const { W, A, S, D } = Phaser.Input.Keyboard.KeyCodes
@@ -112,6 +122,7 @@ class MetaverseScene extends Phaser.Scene {
         this.interactions.onTarget(target)
       }
     }
+    this.updateNearbyPeer(world)
     this.layoutNicknames()
     this.renderAvatar(this.local, world.self?.id, time, localMoving)
     for (const [id, avatar] of this.remoteCharacters) {
@@ -134,6 +145,8 @@ class MetaverseScene extends Phaser.Scene {
     this.spaceKey = key
     this.target = undefined
     this.interactions?.onTarget()
+    this.nearbyPeer = undefined
+    this.interactions?.onNearbyPeer()
     for (const object of this.mapView.objects) object.destroy()
     const map = this.space
     this.mapView = renderSpace(this, map, key === 'plaza' ? 'round' : 'campus')
@@ -148,6 +161,34 @@ class MetaverseScene extends Phaser.Scene {
 
   private onInteractKey(event: KeyboardEvent) {
     if (!event.repeat && !event.isComposing && event.keyCode !== 229) this.interact()
+  }
+
+  private onWhisperKey(event: KeyboardEvent) {
+    if (event.repeat || event.isComposing || event.keyCode === 229 || this.chatFocused || !this.nearbyPeer) return
+    this.interactions?.onWhisper(this.nearbyPeer)
+  }
+
+  isPeerNearby(id: string) {
+    const avatar = this.remoteCharacters.get(id)
+    return this.spaceKey === 'plaza' && !!avatar &&
+      Math.hypot(avatar.body.x - this.local.body.x, avatar.body.y - this.local.body.y) <= WHISPER_RANGE
+  }
+
+  // 가장 가까운 광장 참가자 선택
+  private updateNearbyPeer(world: World) {
+    if (!this.interactions) return
+    let nearest: WhisperPeer | undefined
+    let min = WHISPER_RANGE
+    for (const [id, avatar] of this.remoteCharacters) {
+      const distance = Math.hypot(avatar.body.x - this.local.body.x, avatar.body.y - this.local.body.y)
+      const player = world.peers.get(id)
+      if (!player || distance > min) continue
+      min = distance
+      nearest = { id, nickname: player.nickname }
+    }
+    if (nearest?.id === this.nearbyPeer?.id && nearest?.nickname === this.nearbyPeer?.nickname) return
+    this.nearbyPeer = nearest
+    this.interactions.onNearbyPeer(nearest)
   }
 
   interact() {
@@ -283,7 +324,13 @@ class MetaverseScene extends Phaser.Scene {
       this.remoteCharacters.delete(id)
     }
     for (const [id, player] of world.peers) {
-      const avatar = this.remoteCharacters.get(id) ?? this.createAvatar(player, player)
+      const existing = this.remoteCharacters.get(id)
+      const avatar = existing ?? this.createAvatar(player, player)
+      if (!existing && this.interactions) avatar.body.setInteractive().on('pointerdown', () => {
+        if (this.chatFocused) return
+        const peer = this.multiplayer.getWorld().peers.get(id)
+        if (peer) this.interactions?.onSelectPeer({ id, nickname: peer.nickname })
+      })
       if (avatar.body.x !== player.x || avatar.body.y !== player.y) {
         avatar.movingUntil = time + REMOTE_WALK_TIMEOUT_MS
         avatar.body.setPosition(player.x, player.y)
@@ -321,6 +368,7 @@ export function createMetaverseGame(
   return {
     enterSpace: (key: SpaceKey) => scene.enterSpace(key),
     interact: () => scene.interact(),
+    isPeerNearby: (id: string) => scene.isPeerNearby(id),
     setTouchDirection: (pointer: number, direction?: Facing) => scene.setTouchDirection(pointer, direction),
     destroy: () => game.destroy(true),
     setChatFocused: (focused: boolean) => scene.setChatFocused(focused),
