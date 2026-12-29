@@ -1,8 +1,9 @@
 import Phaser from 'phaser'
+import { AVATAR_ART, CAMPUS_ART, CAMPUS_SCENERY_HEIGHT } from '../assets/designAssets'
 import type { Multiplayer, World } from './createMultiplayer'
 import { placeLabel } from './labelPlacement'
 import { moveOnPlaza, type Rect } from './plazaMap'
-import { LEGACY_PLAZA, SPACES, findInteraction, type Interaction, type SpaceKey } from './spaces'
+import { LEGACY_PLAZA, SPACES, findInteraction, type Interaction, type Space, type SpaceKey } from './spaces'
 import { avatarTexture, renderSpace } from './plazaArt'
 import { WHISPER_RANGE, type WhisperPeer } from '../chat/whisperDemo'
 import type { ChatMessage, Facing, Player, Position } from './prototypeProtocol'
@@ -49,6 +50,7 @@ class MetaverseScene extends Phaser.Scene {
   private nextPositionUpdate = 0
   private chatFocused = false
   private spaceKey: SpaceKey = 'plaza'
+  private scenicCampus?: Space
   private pairView = false
   private mapView!: ReturnType<typeof renderSpace>
   private target?: Interaction
@@ -63,7 +65,14 @@ class MetaverseScene extends Phaser.Scene {
   }
 
   private get space() {
-    return this.spaceKey === 'plaza' && !this.interactions ? LEGACY_PLAZA : SPACES[this.spaceKey]
+    if (this.spaceKey === 'plaza') return this.interactions ? SPACES.plaza : LEGACY_PLAZA
+    return this.scenicCampus ?? SPACES[this.spaceKey]
+  }
+
+  // 캠퍼스 및 정적 아바타 텍스처 로드
+  preload() {
+    for (const [key, url] of Object.entries(CAMPUS_ART)) this.load.image('campus-art-' + key, url)
+    for (const [key, url] of Object.entries(AVATAR_ART)) this.load.image('design-avatar-' + key, url)
   }
 
   create() {
@@ -153,13 +162,15 @@ class MetaverseScene extends Phaser.Scene {
     this.bubbles.clear()
     this.pairView = false
     this.spaceKey = key
+    this.scenicCampus = key !== 'plaza' && this.textures.exists('campus-art-' + key)
+      ? { ...SPACES[key], sceneryHeight: CAMPUS_SCENERY_HEIGHT } : undefined
     this.target = undefined
     this.interactions?.onTarget()
     this.nearbyPeer = undefined
     this.interactions?.onNearbyPeer()
     for (const object of this.mapView.objects) object.destroy()
     const map = this.space
-    this.mapView = renderSpace(this, map, key === 'plaza' ? 'round' : 'campus')
+    this.mapView = renderSpace(this, map, key === 'plaza' ? 'round' : 'campus', 'campus-art-' + key)
     this.local.body.setPosition(map.spawn.x, map.spawn.y)
     this.local.facing = 'down'
     this.cameras.main.setBounds(0, 0, map.width, map.height)
@@ -250,8 +261,8 @@ class MetaverseScene extends Phaser.Scene {
   private createAvatar(position: Position, player?: Player): Avatar {
     const color = player?.color ?? DEFAULT_COLOR
     const facing = player?.facing ?? 'down'
-    const body = this.add.image(position.x, position.y, avatarTexture(this, color, facing, 0))
-      .setOrigin(0.5, 0.9).setScale(2)
+    const body = this.add.image(position.x, position.y, this.playerTexture(color, facing, 0))
+      .setOrigin(0.5, 0.9).setDisplaySize(32, 42)
     const label = this.add.text(0, 0, player?.nickname ?? '', {
       fontFamily: 'system-ui, sans-serif', fontSize: '12px', color: '#fff7e8',
       backgroundColor: '#20342d', padding: { x: 4, y: 2 },
@@ -291,11 +302,18 @@ class MetaverseScene extends Phaser.Scene {
     }
   }
 
+  // 기존 플레이어 색 기반의 정적 외형과 폴백
+  private playerTexture(color: string, facing: Facing, frame: number) {
+    const variant = Number.parseInt(color.slice(1), 16) % 2 === 0 ? 'women' : 'men'
+    const key = 'design-avatar-' + variant
+    return this.interactions && this.textures.exists(key) ? key : avatarTexture(this, color, facing, frame)
+  }
+
   private renderAvatar(avatar: Avatar, id: string | undefined, time: number, moving: boolean) {
     const { body, label, bubble, color, facing } = avatar
     const frame = moving ? 1 + Math.floor(time / WALK_FRAME_MS) % 2 : 0
-    const key = avatarTexture(this, color, facing, frame)
-    if (body.texture.key !== key) body.setTexture(key)
+    const key = this.playerTexture(color, facing, frame)
+    if (body.texture.key !== key) body.setTexture(key).setDisplaySize(32, 42)
     body.setDepth(body.y)
 
     const notice = id ? this.bubbles.get(id) : undefined
