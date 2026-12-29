@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { GroupConversation } from './game/GroupConversation'
 import { GroupLobby } from './game/GroupLobby'
 import { AVAILABILITY_LABEL, INITIAL_LOBBY, readLobby, updateLobby } from './game/groupLobbyDemo'
 import { Modal } from './ui/Modal'
@@ -38,8 +39,10 @@ function App() {
   const [connection, setConnection] = useState<ConnectionInfo>({ status: 'connecting', count: 0 })
   const [chat, setChat] = useState<ChatEntry[]>([])
   const [credentials, setCredentials] = useState<{ token: string }>()
+  const [groupExitRequested, setGroupExitRequested] = useState(false)
   const [lobby, dispatchLobby] = useReducer(updateLobby, INITIAL_LOBBY)
   const campusLobby = space === 'plaza' ? undefined : readLobby(lobby, space)
+  const groupInProgress = dialog?.kind === 'group' && campusLobby?.phase === 'started'
   const tickingLobby = !!lobby.session && lobby.now < lobby.session.startsAt
 
   const [nearbyPeer, setNearbyPeer] = useState<WhisperPeer>()
@@ -247,12 +250,14 @@ function App() {
           focusGame()
         }} onReport={openReport} />}
       {dialog && (
-        <Modal dialogRef={dialogElement} title={dialog.kind === 'report' ? '신고 안내' : dialog.name} wide={dialog.kind === 'places' || dialog.kind === 'group'} onClose={() => {
+        <Modal dialogRef={dialogElement} title={dialog.kind === 'report' ? '신고 안내' : dialog.name} wide={dialog.kind === 'places' || dialog.kind === 'group'}
+          onRequestClose={groupInProgress ? () => setGroupExitRequested(true) : undefined} onClose={() => {
           dialogOpen.current = false
           chatFocused.current = false
           setDialog(undefined)
           game.current?.setChatFocused(false)
           if (dialog.kind === 'group') {
+            setGroupExitRequested(false)
             dispatchLobby({ type: 'leave' })
             if (campusLobby?.phase === 'started') enterSpace('plaza')
           }
@@ -272,11 +277,14 @@ function App() {
             </ul>
           </div>}
           {dialog.kind === 'report' && <p>{dialog.name}에 대한 신고 안내입니다. 신고 접수는 서버 연동 뒤 제공됩니다.</p>}
-          {dialog.kind === 'group' && space !== 'plaza' && campusLobby && <GroupLobby lobby={campusLobby}
+          {groupInProgress && campusLobby && lobby.session && <GroupConversation seats={campusLobby.seats}
+            startedAt={lobby.session.startsAt} setIndex={INITIAL_LOBBY.remaining - lobby.remaining - 1}
+            exitRequested={groupExitRequested} onAskExit={() => setGroupExitRequested(true)} onStay={() => setGroupExitRequested(false)}
+            onExit={() => dialogElement.current?.close()} />}
+          {dialog.kind === 'group' && !groupInProgress && space !== 'plaza' && campusLobby && <GroupLobby lobby={campusLobby}
             remaining={lobby.remaining} notice={lobby.notice}
             onJoin={(seat) => dispatchLobby({ type: 'join', campus: space, seat, now: performance.now() })}
-            onCancel={() => dispatchLobby({ type: 'leave' })}
-            onReturn={() => dialogElement.current?.close()} />}
+            onCancel={() => dispatchLobby({ type: 'leave' })} />}
           {dialog.kind === 'sign' && <p>{dialog.description}</p>}
         </Modal>
       )}

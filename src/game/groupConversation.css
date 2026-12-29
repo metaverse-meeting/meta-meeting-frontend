@@ -1,0 +1,9 @@
+.group-progress { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--ui-gap-sm); font-variant-numeric: tabular-nums; }
+.group-characters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-gap-sm); list-style: none; padding: 0; margin: 0; }
+.group-characters li { display: grid; align-content: start; justify-items: start; gap: 4px; }
+.group-avatar { text-align: start; max-width: 100%; }
+.group-avatar span { font-size: 1.2em; }
+.group-profile-card { border-bottom: 1px solid var(--ui-border); padding-bottom: 4px; }
+.group-profile-card p { font-size: var(--ui-text-sm); }
+.group-choices { display: grid; gap: var(--ui-gap-sm); }
+.group-choices button { text-align: start; }
