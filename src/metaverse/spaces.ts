@@ -9,7 +9,8 @@ export type SpaceKey = 'plaza' | (typeof CAMPUSES)[number]['key']
 type Target = Position & { id: string; name: string; range: number; color: string }
 export type Interaction = Target & (
   { kind: 'portal'; destination: SpaceKey } |
-  { kind: 'sign'; description: string }
+  { kind: 'sign'; description: string } |
+  { kind: 'group' }
 )
 export type Space = MapGeometry & {
   name: string
@@ -46,8 +47,7 @@ export const CAMPUSES_BY_KEY = Object.fromEntries(CAMPUSES.map((entry) => [entry
 export const SPACES: Record<SpaceKey, Space> = {
   ...Object.fromEntries(CAMPUSES.map(({ key, name, color, place }): [SpaceKey, Space] => [key, {
     ...campus, name,
-    interactions: [...campus.interactions, { kind: 'sign', id: 'place', name: place, x: 480, y: 254, range: 42, color: '#daa65c',
-      description: '그룹 대화 장소입니다. 모집 현황과 참여는 이벤트 서버 연동 뒤 제공됩니다.' }],
+    interactions: [...campus.interactions, { kind: 'group', id: 'place', name: place, x: 480, y: 254, range: 42, color: '#daa65c' }],
     obstacles: campus.obstacles.map((item) => item.kind === 'house' ? { ...item, color } : item),
   }])) as Record<Exclude<SpaceKey, 'plaza'>, Space>,
   plaza: {

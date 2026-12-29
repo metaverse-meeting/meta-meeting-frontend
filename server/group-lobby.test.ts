@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { INITIAL_LOBBY, readLobby, updateLobby } from '../src/game/groupLobbyDemo.ts'
+
+const join = { type: 'join', campus: 'erica', seat: 'men', now: 100 } as const
+
+test('lobby fills two seats per group, starts once, and consumes one attempt', () => {
+  const waiting = updateLobby(INITIAL_LOBBY, join)
+  assert.equal(readLobby(waiting, 'erica').count, 1)
+  assert.equal(readLobby(waiting, 'erica').seats.find(({ guest }) => guest)?.type, 'men')
+  assert.equal(updateLobby(waiting, join), waiting)
+  const countdown = updateLobby(waiting, { type: 'tick', now: 3700 })
+  assert.equal(readLobby(countdown, 'erica').phase, 'countdown')
+  assert.equal(readLobby(countdown, 'erica').seconds, 3)
+  for (const type of ['women', 'men']) {
+    const occupied = readLobby(countdown, 'erica').seats.filter((seat) => seat.type === type && seat.guest)
+    assert.equal(occupied.length, 2)
+    for (const { guest } of occupied) assert.deepEqual(Object.keys(guest!).sort(), ['avatar', 'nickname'])
+  }
+  assert.equal(countdown.remaining, 3)
+  const started = updateLobby(countdown, { type: 'tick', now: 6700 })
+  assert.equal(readLobby(started, 'erica').phase, 'started')
+  assert.equal(started.remaining, 2)
+  assert.equal(updateLobby(started, { type: 'tick', now: 7000 }), started)
+  assert.equal(updateLobby(started, { type: 'leave' }).remaining, 2)
+})
+
+test('cancelling during waiting or countdown releases every seat without charging', () => {
+  for (const now of [500, 4000]) {
+    const state = updateLobby(updateLobby(INITIAL_LOBBY, join), { type: 'tick', now })
+    const cancelled = updateLobby(state, { type: 'leave' })
+    assert.equal(cancelled.remaining, 3)
+    assert.equal(readLobby(cancelled, 'erica').count, 0)
+    assert.match(cancelled.notice, /차감되지/)
+    assert.equal(updateLobby(cancelled, { type: 'tick', now: 8000 }), cancelled)
+  }
+})
+
+test('blocked venues and exhausted quota cannot create a session', () => {
+  for (const [campus, status] of [['kangnam', 'closed'], ['smu', 'running'], ['hufs', 'full']] as const) {
+    assert.equal(readLobby(INITIAL_LOBBY, campus).status, status)
+    assert.equal(updateLobby(INITIAL_LOBBY, { ...join, campus }), INITIAL_LOBBY)
+  }
+  let state = INITIAL_LOBBY
+  for (let i = 0; i < 3; i++) {
+    const now = i * 8000
+    state = updateLobby(state, { ...join, now })
+    state = updateLobby(state, { type: 'tick', now: now + 7000 })
+    state = updateLobby(state, { type: 'leave' })
+  }
+  assert.equal(state.remaining, 0)
+  assert.equal(readLobby(state, 'erica').canJoin, false)
+  assert.equal(updateLobby(state, { ...join, now: 25000 }), state)
+})
