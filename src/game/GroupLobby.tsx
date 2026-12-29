@@ -9,12 +9,11 @@ type Props = {
   notice: string
   onJoin: (seat: SeatType) => void
   onCancel: () => void
-  onReturn: () => void
 }
 
 const SEAT_LABEL = { women: '여성', men: '남성' }
 
-export function GroupLobby({ lobby, remaining, notice, onJoin, onCancel, onReturn }: Props) {
+export function GroupLobby({ lobby, remaining, notice, onJoin, onCancel }: Props) {
   const [seat, setSeat] = useState<SeatType>('women')
   const root = useRef<HTMLDivElement>(null)
   useScreenFocus(root, lobby.phase)
@@ -23,7 +22,6 @@ export function GroupLobby({ lobby, remaining, notice, onJoin, onCancel, onRetur
     <div className="ui-stack" ref={root}>
       <p className="ui-status">로컬 그룹 대기 데모 · 남은 일일 참여 <strong>{remaining}회</strong></p>
       <h3 data-screen-title tabIndex={-1}>{
-        lobby.phase === 'started' ? '그룹 대화 시작' :
           lobby.phase === 'countdown' ? '곧 시작합니다' :
             lobby.phase === 'waiting' ? '그룹 대기' : AVAILABILITY_LABEL[lobby.status]
       }</h3>
@@ -66,10 +64,6 @@ export function GroupLobby({ lobby, remaining, notice, onJoin, onCancel, onRetur
       {lobby.phase === 'countdown' && <p className="ui-status" role="timer">{lobby.seconds}초 뒤 그룹 대화를 시작합니다.</p>}
       {(lobby.phase === 'waiting' || lobby.phase === 'countdown') &&
         <div className="ui-actions"><button type="button" className="ui-button" onClick={onCancel}>대기 취소</button></div>}
-      {lobby.phase === 'started' && <>
-        <p>그룹이 시작됐습니다. 음성 대화와 이후 진행은 다음 단계에서 연결합니다.</p>
-        <div className="ui-actions"><button type="button" className="ui-button ui-primary" onClick={onReturn}>광장 복귀</button></div>
-      </>}
     </div>
   )
 }

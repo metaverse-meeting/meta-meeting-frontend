@@ -6,10 +6,11 @@ type Props = {
   title: string
   wide?: boolean
   onClose: () => void
+  onRequestClose?: () => void
   children: ReactNode
 }
 
-export function Modal({ dialogRef, title, wide, onClose, children }: Props) {
+export function Modal({ dialogRef, title, wide, onClose, onRequestClose, children }: Props) {
   const titleId = useId()
 
   useLayoutEffect(() => {
@@ -26,6 +27,11 @@ export function Modal({ dialogRef, title, wide, onClose, children }: Props) {
       className={'ui-modal' + (wide ? ' ui-modal-wide' : '')}
       aria-labelledby={titleId}
       onClose={onClose}
+      onCancel={(event) => {
+        if (!onRequestClose) return
+        event.preventDefault()
+        onRequestClose()
+      }}
       onKeyDown={(event) => {
         event.stopPropagation()
         if (event.key === 'Escape' && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) {
@@ -37,7 +43,7 @@ export function Modal({ dialogRef, title, wide, onClose, children }: Props) {
       <header className="ui-modal-header"><h2 id={titleId} tabIndex={-1}>{title}</h2></header>
       <div className="ui-modal-body">{children}</div>
       <form className="ui-modal-footer" method="dialog">
-        <button className="ui-button" type="submit">닫기</button>
+        <button className="ui-button" type={onRequestClose ? 'button' : 'submit'} onClick={onRequestClose}>닫기</button>
       </form>
     </dialog>
   )
