@@ -218,11 +218,11 @@ test('designed campus spawns and interaction points stay on the Figma walkway', 
   for (const portal of SPACES.plaza.interactions) {
     if (portal.kind !== 'portal' || portal.destination === 'plaza') continue
     const campus = getDesignCampus(portal.destination)
-    assert.deepEqual([campus.width, campus.height], [1440, 1024])
+    assert.deepEqual([campus.width, campus.height], [1440, 810])
     assert.ok(canStand(campus.spawn.x, campus.spawn.y, campus))
     assert.ok(campus.interactions.every(({ x, y }) => canStand(x, y, campus)))
-    assert.equal(canStand(80, 900, campus), false)
-    assert.equal(canStand(1360, 900, campus), false)
+    assert.equal(canStand(80, 700, campus), false)
+    assert.equal(canStand(1360, 700, campus), false)
     const top = moveOnPlaza(campus.spawn, 0, -600, campus)
     assert.ok(top.y >= 546 + FOOT_RADIUS && top.y < 546 + FOOT_RADIUS + 4)
   }

@@ -67,7 +67,7 @@ Spring 검증 시 팀에서 제공한 환경과 온보딩 완료 테스트 계�
 
 ## 캠퍼스 디자인 에셋
 
-7개 대학 배경과 정적 아바타 코디 4종은 [팀 Figma 디자인](https://www.figma.com/design/mvs4LAwmbECkTCT6nXnCin/?node-id=1885-26147)에서 내보냈습니다. 대학 지도는 Figma 캠퍼스 배경을 원본 크기(1440×1024)로 사용하고 예시 HUD와 말풍선은 실제 UI로 표시합니다. 그룹·1:1 시연 공간은 현재 대학의 배경을 공유합니다. 광장 배경과 기존 STOMP 경로의 아바타는 기존 그래픽을 사용합니다.
+7개 대학 배경은 [팀 Figma의 신규 Map 이미지 섹션](https://www.figma.com/design/mvs4LAwmbECkTCT6nXnCin/?node-id=2009-69493)에서 1440×810으로 내보냈습니다. 그룹·1:1 시연 공간은 현재 대학의 배경을 공유합니다. 광장 배경과 기존 STOMP 경로의 아바타는 기존 그래픽을 사용합니다.
 
 [인천대학교 실행 화면](docs/design-campus.png)
 

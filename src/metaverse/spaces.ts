@@ -65,20 +65,20 @@ export function getDesignCampus(key: Exclude<SpaceKey, 'plaza'>): Space {
   return {
     ...fallback,
     width: 1440,
-    height: 1024,
-    spawn: { x: 720, y: 800 },
+    height: 810,
+    spawn: { x: 720, y: 665 },
     obstacles: [
       { kind: 'house', x: 0, y: 0, width: 1440, height: 546 },
-      { kind: 'tree', x: 0, y: 808, width: 181, height: 216 },
-      { kind: 'tree', x: 0, y: 848, width: 216, height: 176 },
-      { kind: 'tree', x: 1259, y: 808, width: 181, height: 216 },
-      { kind: 'tree', x: 1224, y: 848, width: 216, height: 176 },
+      { kind: 'tree', x: 0, y: 594, width: 181, height: 216 },
+      { kind: 'tree', x: 0, y: 634, width: 216, height: 176 },
+      { kind: 'tree', x: 1259, y: 594, width: 181, height: 216 },
+      { kind: 'tree', x: 1224, y: 634, width: 216, height: 176 },
     ],
     interactions: fallback.interactions.map((target) => ({
       ...target,
-      ...(target.kind === 'group' ? { x: 920, y: 745 } :
-        target.kind === 'portal' ? { x: 720, y: 940 } : { x: 390, y: 745 }),
-      range: 72,
+      ...(target.kind === 'group' ? { x: 920, y: 625 } :
+        target.kind === 'portal' ? { x: 720, y: 752 } : { x: 390, y: 625 }),
+      range: 62,
     })),
   }
 }
