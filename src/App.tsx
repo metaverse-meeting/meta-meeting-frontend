@@ -27,6 +27,9 @@ const STATUS_LABEL = {
   disconnected: '연결 끊김',
 }
 
+type AppDialog = Exclude<Interaction, { kind: 'portal' }> | { kind: 'places' | 'report' | 'support'; name: string }
+
+// 메타버스 화면과 공간별 UI 연결
 function App() {
   const gameHost = useRef<HTMLDivElement>(null)
   const game = useRef<ReturnType<typeof createMetaverseGame>>(null)
@@ -37,7 +40,7 @@ function App() {
   const dialogElement = useRef<HTMLDialogElement>(null)
   const [space, setSpace] = useState<SpaceKey>('plaza')
   const [target, setTarget] = useState<Interaction>()
-  const [dialog, setDialog] = useState<Exclude<Interaction, { kind: 'portal' }> | { kind: 'places' | 'report' | 'support'; name: string }>()
+  const [dialog, setDialog] = useState<AppDialog>()
   const [position, setPosition] = useState<Position | null>(null)
   const [connection, setConnection] = useState<ConnectionInfo>({ status: 'connecting', count: 0 })
   const [chat, setChat] = useState<ChatEntry[]>([])
@@ -97,12 +100,18 @@ function App() {
     return () => window.clearInterval(interval)
   }, [tickingLobby])
 
-  function openSupport(kind: 'report' | 'support', name: string) {
+  // 모달 표시 및 Phaser 입력 잠금
+  const openDialog = useCallback((next: AppDialog) => {
     if (dialogOpen.current) return
     dialogOpen.current = true
     game.current?.setChatFocused(true)
+    setDialog(next)
+  }, [])
+
+  function openSupport(kind: 'report' | 'support') {
+    if (dialogOpen.current) return
     if (kind === 'report') safetyLog.record('report_opened')
-    setDialog({ kind, name })
+    openDialog({ kind, name: kind === 'report' ? '신고 안내' : '신고·문의' })
   }
 
   useEffect(() => {
@@ -172,9 +181,7 @@ function App() {
             enterSpace(interaction.destination)
           } else {
             if (interaction.kind === 'group') dispatchLobby({ type: 'clearNotice' })
-            dialogOpen.current = true
-            game.current?.setChatFocused(true)
-            setDialog(interaction)
+            openDialog(interaction)
           }
         },
       })
@@ -207,7 +214,27 @@ function App() {
       multiplayer.current = null
       game.current = null
     }
-  }, [checkNearby, credentials, enterSpace, requestWhisper])
+  }, [checkNearby, credentials, enterSpace, openDialog, requestWhisper])
+
+  // 모달 종료와 그룹 상태 및 입력 복원
+  function closeDialog() {
+    dialogOpen.current = false
+    chatFocused.current = false
+    setDialog(undefined)
+    game.current?.setChatFocused(false)
+    if (dialog?.kind === 'group') {
+      setGroupExitRequested(false)
+      dispatchLobby({ type: 'leave' })
+      if (campusLobby?.phase === 'started') {
+        safetyLog.record(groupCancelled.current ? 'group_cancelled_demo' : 'session_exited')
+        enterSpace('plaza')
+      } else if (lobby.session) {
+        safetyLog.record('group_wait_cancelled')
+      }
+      groupCancelled.current = false
+    }
+    focusGame()
+  }
 
   return (
     <main className="metaverse">
@@ -232,13 +259,8 @@ function App() {
         </header>
         {!USE_STOMP && <div className="place-menu">
           <p>남은 그룹 참여 <strong>{lobby.remaining}회</strong> <small>데모</small></p>
-          <button type="button" onClick={() => {
-            if (dialogOpen.current) return
-            dialogOpen.current = true
-            game.current?.setChatFocused(true)
-            setDialog({ kind: 'places', name: '대학별 장소 현황' })
-          }}>장소 현황</button>
-          <button type="button" onClick={() => openSupport('support', '신고·문의')}>신고·문의</button>
+          <button type="button" onClick={() => openDialog({ kind: 'places', name: '대학별 장소 현황' })}>장소 현황</button>
+          <button type="button" onClick={() => openSupport('support')}>신고·문의</button>
         </div>}
         {USE_STOMP && (
           <form className="stomp-auth" onSubmit={(event) => {
@@ -253,7 +275,7 @@ function App() {
           }}>
             <label>테스트 Access Token <input name="accessToken" type="password" autoComplete="off" required /></label>
             <button type="submit">연결</button>
-            <button type="button" onClick={() => openSupport('support', '신고·문의')}>신고·문의</button>
+            <button type="button" onClick={() => openSupport('support')}>신고·문의</button>
           </form>
         )}
       </div>
@@ -273,7 +295,7 @@ function App() {
           connected={connection.status === 'connected'}
           entries={chat}
           demoReplies={!USE_STOMP}
-          onReport={(name) => openSupport('report', name)}
+          onReport={() => openSupport('report')}
           onSend={(draft) => multiplayer.current?.sendChat(draft) ?? Promise.resolve('disconnected')}
           onReturnToGame={focusGame}
           onFocusChange={setChatFocus}
@@ -284,25 +306,11 @@ function App() {
           dispatchWhisper({ type: 'end', notice: '' })
           setSelectedPeer(undefined)
           focusGame()
-        }} onReport={(name) => openSupport('report', name)} />}
+        }} onReport={() => openSupport('report')} />}
       {dialog && (
-        <Modal dialogRef={dialogElement} title={dialog.kind === 'report' ? '신고 안내' : dialog.name} wide={dialog.kind === 'places' || dialog.kind === 'group'}
-          onRequestClose={groupInProgress ? () => setGroupExitRequested(true) : undefined} onClose={() => {
-          dialogOpen.current = false
-          chatFocused.current = false
-          setDialog(undefined)
-          game.current?.setChatFocused(false)
-          if (dialog.kind === 'group') {
-            setGroupExitRequested(false)
-            dispatchLobby({ type: 'leave' })
-            if (campusLobby?.phase === 'started') {
-              safetyLog.record(groupCancelled.current ? 'group_cancelled_demo' : 'session_exited')
-              enterSpace('plaza')
-            } else if (lobby.session) safetyLog.record('group_wait_cancelled')
-            groupCancelled.current = false
-          }
-          focusGame()
-        }}>
+        <Modal dialogRef={dialogElement} title={dialog.name} wide={dialog.kind === 'places' || dialog.kind === 'group'}
+          onRequestClose={groupInProgress ? () => setGroupExitRequested(true) : undefined}
+          onClose={closeDialog}>
           {dialog.kind === 'places' && <div className="ui-stack">
             <p className="ui-status">로컬 모집 시연 · 남은 일일 참여 {lobby.remaining}회</p>
             <ul className="place-list ui-stack">

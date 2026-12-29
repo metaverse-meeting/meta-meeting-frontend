@@ -24,6 +24,7 @@ export type Multiplayer = {
   destroy(): void
 }
 
+// Socket.IO 광장 접속과 스냅샷 동기화
 export function createMultiplayer(
   serverUrl: string,
   onConnection: (info: ConnectionInfo) => void,

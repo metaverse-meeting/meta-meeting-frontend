@@ -34,6 +34,7 @@ function remaining(state: Extract<ConnectionState, { now: number }>) {
   return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0')
 }
 
+// 비공개 선택과 1:1 시연 화면 연결
 export function PrivateConnectionDemo({ seats, startedAt, quick, interrupted, onExit, onPairSpace }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const [target, setTarget] = useState<number | null>()

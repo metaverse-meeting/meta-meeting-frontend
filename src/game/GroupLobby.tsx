@@ -14,6 +14,7 @@ type Props = {
 
 const SEAT_LABEL = { women: '여성', men: '남성' }
 
+// 대학별 그룹 좌석과 대기 조작 표시
 export function GroupLobby({ lobby, remaining, notice, onJoin, onCancel, onCancelDemo }: Props) {
   const [seat, setSeat] = useState<SeatType>('women')
   const root = useRef<HTMLDivElement>(null)
