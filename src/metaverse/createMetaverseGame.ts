@@ -117,8 +117,11 @@ class MetaverseScene extends Phaser.Scene {
   private resizeCamera({ width, height }: Phaser.Structs.Size) {
     const map = this.space
     if (this.scenicCampus) {
-      this.cameras.main.stopFollow().removeBounds().setBackgroundColor('#203247').setSize(width, height)
-        .setZoom(Math.min(width / map.width, height / map.height)).centerOn(map.width / 2, map.height / 2)
+      // 원본 비율의 화면 채움과 캐릭터 기준 월드 경계 추적
+      this.cameras.main.setSize(width, height)
+        .setZoom(Math.max(width / map.width, height / map.height))
+        .setBounds(0, 0, map.width, map.height)
+        .startFollow(this.local.body)
       return
     }
     this.cameras.main.setBounds(0, 0, map.width, map.height)
