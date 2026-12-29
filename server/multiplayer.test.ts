@@ -1,4 +1,5 @@
 import { SPACES, findInteraction } from '../src/metaverse/spaces.ts'
+import { PLAZA_PATHS, ROUND_COURT } from '../src/metaverse/roundPlaza.ts'
 import { placeLabel } from '../src/metaverse/labelPlacement.ts'
 import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -65,8 +66,8 @@ test('two sessions exchange final coordinates and resync after leave and server 
 
   first.setPosition(MIN_X, MIN_Y)
   second.setPosition(MAX_X, MAX_Y)
-  first.setPosition(126.25, 102.75, 'left')
-  await waitFor(() => second.getWorld().peers.get(a.id)?.x === 126.25 &&
+  first.setPosition(208.25, 102.75, 'left')
+  await waitFor(() => second.getWorld().peers.get(a.id)?.x === 208.25 &&
     first.getWorld().peers.get(b.id)?.x === MAX_X, 'bidirectional final positions')
   assert.equal(second.getWorld().peers.get(a.id)?.y, 102.75)
   assert.equal(second.getWorld().peers.get(a.id)?.facing, 'left')
@@ -78,7 +79,7 @@ test('two sessions exchange final coordinates and resync after leave and server 
   const refreshed = client('refreshed')
   await waitFor(() => connection.get('refreshed')?.count === 2, 'refresh snapshot')
   assert.notEqual(refreshed.getWorld().self?.id, b.id)
-  assert.equal(refreshed.getWorld().peers.get(a.id)?.x, 126.25)
+  assert.equal(refreshed.getWorld().peers.get(a.id)?.x, 208.25)
 
   await stopServer(child)
   await waitFor(() => first.getWorld().self === null && refreshed.getWorld().self === null,
@@ -210,6 +211,23 @@ test('all university portals have reachable interaction points and return to pla
     }
     assert.equal(findInteraction(campus.interactions, campus.spawn), undefined)
     assert.equal(moveOnPlaza({ x: 480, y: 160 }, 0, -100, campus).y, 152)
+  }
+})
+
+test('seven paths connect the round court to walkable portals', () => {
+  assert.equal(PLAZA_PATHS.length, 7)
+  for (const [portal, ...points] of PLAZA_PATHS) {
+    assert.ok(SPACES.plaza.interactions.some(({ x, y }) => x === portal.x && y === portal.y))
+    let start = portal
+    for (const end of points) {
+      for (let sample = 0; sample <= 20; sample++) {
+        const ratio = sample / 20
+        assert.ok(canStand(start.x + (end.x - start.x) * ratio, start.y + (end.y - start.y) * ratio))
+      }
+      start = end
+    }
+    const { x, y, radiusX, radiusY } = ROUND_COURT
+    assert.ok(((start.x - x) / radiusX) ** 2 + ((start.y - y) / radiusY) ** 2 < 1)
   }
 })
 

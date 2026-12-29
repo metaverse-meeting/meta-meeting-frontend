@@ -1,6 +1,6 @@
 import { Client } from '@stomp/stompjs'
 import type { ChatEntry, ConnectionInfo, Multiplayer, World } from './createMultiplayer.ts'
-import { canStand } from './plazaMap.ts'
+import { canStand, LEGACY_PLAZA_GEOMETRY } from './plazaMap.ts'
 import { POSITION_SEND_INTERVAL_MS, readChatText, type Player, type Position } from './prototypeProtocol.ts'
 import {
   DESTINATION, PLAZA, PLAZA_MAP, TO_DIR, parseEnvelope, readIdentity, toFacing, type Identity,
@@ -125,7 +125,7 @@ export function createStompMultiplayer(options: Options, client: StompClient = n
     subscribe(DESTINATION.space, (body) => {
       const entered = parseEnvelope(body, 'ENTERED')?.data
       if (!entered || local || entered.spaceKey !== PLAZA) return
-      if (entered.mapCode !== PLAZA_MAP || !canStand(entered.spawn.x, entered.spawn.y)) {
+      if (entered.mapCode !== PLAZA_MAP || !canStand(entered.spawn.x, entered.spawn.y, LEGACY_PLAZA_GEOMETRY)) {
         stop('서버의 광장 맵 코드 또는 시작 좌표가 프론트엔드 맵과 맞지 않습니다.')
         return
       }

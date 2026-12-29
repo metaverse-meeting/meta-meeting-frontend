@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
-import { SPACES, type Interaction, type SpaceKey } from './spaces'
+import type { Interaction, Space } from './spaces'
+import { PLAZA_PATHS, ROUND_COURT } from './roundPlaza'
 import type { Facing } from './prototypeProtocol'
 
 const PIXEL = 2
@@ -13,14 +14,14 @@ function canvasBrush(scene: Phaser.Scene, key: string, width: number, height: nu
     ctx.fillStyle = color
     ctx.fillRect(Math.round(x / PIXEL), Math.round(y / PIXEL), Math.round(w / PIXEL), Math.round(h / PIXEL))
   }
-  return { paint, finish: () => texture.refresh() }
+  return { ctx, paint, finish: () => texture.refresh() }
 }
 
-function drawGround(scene: Phaser.Scene, spaceKey: SpaceKey) {
-  const { width, height, walkways, courtyard } = SPACES[spaceKey]
-  const key = spaceKey === 'plaza' ? 'plaza-ground' : 'campus-ground'
+function drawGround(scene: Phaser.Scene, space: Space, ground: 'round' | 'legacy' | 'campus') {
+  const { width, height, walkways, courtyard } = space
+  const key = ground + '-ground'
   if (scene.textures.exists(key)) return scene.add.image(0, 0, key).setOrigin(0).setScale(PIXEL).setDepth(-1)
-  const { paint: p, finish } = canvasBrush(scene, key, width, height)
+  const { ctx, paint: p, finish } = canvasBrush(scene, key, width, height)
   p(0, 0, width, height, '#a8cb77')
   for (let y = 0; y < height; y += 16) {
     for (let x = 0; x < width; x += 16) {
@@ -35,6 +36,14 @@ function drawGround(scene: Phaser.Scene, spaceKey: SpaceKey) {
         p(x + 6, y + 6, 6, 4, hash % 2 ? '#f6db84' : '#f0a696')
       }
     }
+  }
+  if (ground === 'round') {
+    ctx.save()
+    ctx.scale(1 / PIXEL, 1 / PIXEL)
+    drawRoundCourt(ctx)
+    ctx.restore()
+    finish()
+    return scene.add.image(0, 0, key).setOrigin(0).setScale(PIXEL).setDepth(-1)
   }
   for (const { x, y, width, height } of walkways) {
     p(x - 4, y - 4, width + 8, height + 8, '#c0a579')
@@ -63,6 +72,30 @@ function drawGround(scene: Phaser.Scene, spaceKey: SpaceKey) {
   }
   finish()
   return scene.add.image(0, 0, key).setOrigin(0).setScale(PIXEL).setDepth(-1)
+}
+
+// 원형 광장과 갈래길 배치
+function drawRoundCourt(ctx: CanvasRenderingContext2D) {
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  for (const [width, color] of [[54, '#b49a70'], [44, '#e8cf99']] as const) {
+    ctx.lineWidth = width
+    ctx.strokeStyle = color
+    for (const [start, ...segments] of PLAZA_PATHS) {
+      ctx.beginPath()
+      ctx.moveTo(start.x, start.y)
+      for (const point of segments) ctx.lineTo(point.x, point.y)
+      ctx.stroke()
+    }
+  }
+
+  const { x, y, radiusX, radiusY } = ROUND_COURT
+  for (const [inset, color] of [[0, '#ad946f'], [5, '#f4e1bd'], [14, '#e8d4b1']] as const) {
+    ctx.beginPath()
+    ctx.ellipse(x, y, radiusX - inset, radiusY - inset, 0, 0, Math.PI * 2)
+    ctx.fillStyle = color
+    ctx.fill()
+  }
 }
 
 function house(p: Brush, color: string) {
@@ -151,9 +184,8 @@ function bench(p: Brush) {
 }
 
 // 광장 지면 및 장애물 텍스처 배치
-export function renderSpace(scene: Phaser.Scene, spaceKey: SpaceKey, interactive: boolean) {
-  const objects: Phaser.GameObjects.GameObject[] = [drawGround(scene, spaceKey)]
-  const space = SPACES[spaceKey]
+export function renderSpace(scene: Phaser.Scene, space: Space, ground: 'round' | 'legacy' | 'campus') {
+  const objects: Phaser.GameObjects.GameObject[] = [drawGround(scene, space, ground)]
   for (const obstacle of space.obstacles) {
     const { kind, x, y, width, height } = obstacle
     const key = `plaza-${kind}-${obstacle.color ?? ''}`
@@ -173,7 +205,6 @@ export function renderSpace(scene: Phaser.Scene, spaceKey: SpaceKey, interactive
     objects.push(scene.add.image(x + shiftX, y + shiftY, key).setOrigin(0).setScale(PIXEL).setDepth(y + height))
   }
   const labels: { target: Interaction; marker: Phaser.GameObjects.Rectangle; label: Phaser.GameObjects.Text }[] = []
-  if (!interactive) return { objects, labels }
   for (const target of space.interactions) {
     const color = Phaser.Display.Color.HexStringToColor(target.color).color
     const x = target.x
