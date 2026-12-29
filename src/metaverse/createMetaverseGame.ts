@@ -356,6 +356,7 @@ class MetaverseScene extends Phaser.Scene {
   }
 }
 
+// Phaser 게임 인스턴스 초기화와 제어 인터페이스
 export function createMetaverseGame(
   parent: HTMLElement,
   onPosition: (position: Position) => void,

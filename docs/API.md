@@ -28,7 +28,9 @@ REST와 실시간 채널의 역할, 경로, 스키마, 인증 범위, 오류 및
 
 실제 그룹·1:1 재접속 상태 복구, 상대 이탈 및 취소의 차감·유예 정책, 신고·문의 접수와 운영 로그 수집 계약은 미확정이다. 개발용 연결·취소 시연은 서비스 정책으로 사용하지 않는다. 탭 내 이벤트 기록에는 이벤트 이름과 시각만 있으며 운영 서버로 보내지 않는다. 음성·대화 본문, 닉네임, 연락처, 인증 토큰을 기록하지 않는다.
 
-## Phase 1 서비스와 구현 범위
+## 현재 어댑터 및 Phase 1 계약 적용 범위
+
+기본 실행은 로컬 Socket.IO를 사용한다. Spring REST/STOMP 광장 경로는 개발 옵션이며 모의 클라이언트로 검증했다. 실제 서버 검증과 신규 Phase 2 계약은 후속 범위다.
 
 - Spring REST는 `/api/v1` 아래에서 공통 `{ success, data, error }` 응답을 사용한다. 인증 요청은 `Authorization: Bearer {accessToken}` 헤더를 사용한다.
 - 기존 광장 어댑터는 `GET /users/me`만 호출한다. 숫자 `userId`, `onboardingCompleted`, `profile.nickname`과 `profile.avatarCode`로 광장 접속 자격과 본인 표시를 설정한다.

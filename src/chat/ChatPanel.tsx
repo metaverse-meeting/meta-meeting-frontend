@@ -16,12 +16,13 @@ type Props = {
   connected: boolean
   entries: ChatEntry[]
   demoReplies?: boolean
-  onReport?: (name: string) => void
+  onReport?: () => void
   onSend: (draft: string) => Promise<ChatResult>
   onFocusChange: (focused: boolean) => void
   onReturnToGame: () => void
 }
 
+// 공개 채팅 입력과 로컬 답글·알림 표시
 export function ChatPanel({ connected, entries, demoReplies, onReport, onSend, onFocusChange, onReturnToGame }: Props) {
   const log = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -136,7 +137,7 @@ export function ChatPanel({ connected, entries, demoReplies, onReport, onSend, o
                         <button className="ui-button" type="button" onClick={() => selectReply(entry)}>답글</button>
                         {entry.own ? <button className="ui-button" type="button"
                           onClick={() => appendReply(entry, false, '내 글에 달린 답글을 시연합니다.')}>답글 알림 시연</button> :
-                          <button className="ui-button" type="button" onClick={() => onReport?.(entry.nickname)}>신고</button>}
+                          <button className="ui-button" type="button" onClick={onReport}>신고</button>}
                       </div>}
                     </>
                   ) : (

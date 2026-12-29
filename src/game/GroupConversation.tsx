@@ -43,6 +43,7 @@ function MicControls({ voice, onToggle }: { voice: VoiceStatus; onToggle: () => 
   )
 }
 
+// 그룹 대화 타이머와 단계별 UI 연결
 export function GroupConversation({ seats, startedAt, setIndex, exitRequested, onAskExit, onStay, onExit, onPairSpace, onCancelDemo }: Props) {
   const [state, dispatch] = useReducer(
     (previous: GroupState, action: GroupAction) => advanceGroup(TIMING, previous, action),

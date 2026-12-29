@@ -3,6 +3,7 @@ import { safetyLog } from '../game/safetyEvents'
 
 type Kind = 'report' | 'inquiry'
 
+// 로컬 신고·문의 진입 안내
 export function SafetyNotice({ initialKind }: { initialKind?: Kind }) {
   const [kind, setKind] = useState(initialKind)
   function open(next: Kind) {

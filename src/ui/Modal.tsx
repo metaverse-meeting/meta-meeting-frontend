@@ -10,6 +10,7 @@ type Props = {
   children: ReactNode
 }
 
+// 공통 모달 열기와 키보드 입력 경계
 export function Modal({ dialogRef, title, wide, onClose, onRequestClose, children }: Props) {
   const titleId = useId()
 

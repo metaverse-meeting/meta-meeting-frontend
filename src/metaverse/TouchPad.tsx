@@ -7,6 +7,7 @@ const DIRECTIONS = [
   ['right', '오른쪽으로 이동', '→'],
 ] as const
 
+// 포인터 기반 터치 이동 입력
 export function TouchPad({ onDirection }: { onDirection: (pointer: number, direction?: Facing) => void }) {
   return (
     <div className="touch-pad" role="group" aria-label="터치 이동">

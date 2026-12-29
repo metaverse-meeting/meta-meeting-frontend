@@ -11,7 +11,7 @@ type Props = {
   onClose: () => void
   onFocusChange: (focused: boolean) => void
   onReturnToGame: () => void
-  onReport: (name: string) => void
+  onReport: () => void
 }
 
 function WhisperForm({ onSend, onFocusChange, onReturnToGame }: {
@@ -64,6 +64,7 @@ function WhisperForm({ onSend, onFocusChange, onReturnToGame }: {
   )
 }
 
+// 근접 귓속말 요청과 로컬 대화 표시
 export function WhisperPanel({ peer, nearby, checkNearby, state, dispatch, onClose, onFocusChange, onReturnToGame, onReport }: Props) {
   const session = state.session
   const messages = session?.phase === 'active' ? session.messages : undefined
@@ -111,7 +112,7 @@ export function WhisperPanel({ peer, nearby, checkNearby, state, dispatch, onClo
           <button className="ui-button" type="button" onClick={() => dispatch({ type: 'end', notice: '가상 상대가 대화를 종료했습니다.' })}>상대 종료 시연</button>
         </div>
       </>}
-      <div className="ui-actions"><button className="ui-button" type="button" onClick={() => onReport(peer.nickname)}>신고</button></div>
+      <div className="ui-actions"><button className="ui-button" type="button" onClick={onReport}>신고</button></div>
     </section>
   )
 }
