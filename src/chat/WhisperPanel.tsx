@@ -1,0 +1,117 @@
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch } from 'react'
+import { CHAT_MAX_LENGTH, readChatText } from '../metaverse/prototypeProtocol'
+import { updateWhisper, type WhisperPeer, type WhisperState } from './whisperDemo'
+
+type Props = {
+  peer: WhisperPeer
+  nearby: boolean
+  checkNearby: (peer: WhisperPeer) => boolean
+  state: WhisperState
+  dispatch: Dispatch<Parameters<typeof updateWhisper>[1]>
+  onClose: () => void
+  onFocusChange: (focused: boolean) => void
+  onReturnToGame: () => void
+  onReport: (name: string) => void
+}
+
+function WhisperForm({ onSend, onFocusChange, onReturnToGame }: {
+  onSend: (text: string) => void
+  onFocusChange: Props['onFocusChange']
+  onReturnToGame: Props['onReturnToGame']
+}) {
+  const [draft, setDraft] = useState('')
+  const composing = useRef(false)
+  const form = useRef<HTMLFormElement>(null)
+  useLayoutEffect(() => {
+    const element = form.current
+    return () => {
+      if (element?.contains(document.activeElement)) {
+        onFocusChange(false)
+        onReturnToGame()
+      }
+    }
+  }, [onFocusChange, onReturnToGame])
+  return (
+    <form className="ui-form-row" ref={form} onSubmit={(event) => {
+      event.preventDefault()
+      const text = readChatText({ text: draft })
+      if (composing.current || !text) return
+      onSend(text)
+      setDraft('')
+    }} onFocus={() => onFocusChange(true)} onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) onFocusChange(false)
+    }} onKeyDown={(event) => {
+      event.stopPropagation()
+      if (event.key === 'Escape' && !composing.current && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+        event.preventDefault()
+        onReturnToGame()
+      }
+    }} onKeyUp={(event) => event.stopPropagation()}>
+      <input aria-label="귓속말 메시지" className="ui-input" maxLength={CHAT_MAX_LENGTH} value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onCompositionStart={() => { composing.current = true }}
+        onCompositionEnd={() => { composing.current = false }}
+        onBlur={() => { composing.current = false }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter') return
+          event.preventDefault()
+          if (!composing.current && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && !event.repeat) {
+            event.currentTarget.form?.requestSubmit()
+          }
+        }} />
+      <button className="ui-button ui-primary" type="submit" disabled={!readChatText({ text: draft })}>전송</button>
+    </form>
+  )
+}
+
+export function WhisperPanel({ peer, nearby, checkNearby, state, dispatch, onClose, onFocusChange, onReturnToGame, onReport }: Props) {
+  const session = state.session
+  const messages = session?.phase === 'active' ? session.messages : undefined
+  const log = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight
+  }, [messages])
+  const respond = (type: 'accept' | 'reject') => dispatch({ type, nearby: checkNearby(peer), now: performance.now() })
+
+  return (
+    <section className="whisper-panel ui-stack" aria-label="귓속말 시연">
+      <header><strong>{peer.nickname} · 귓속말 시연</strong>
+        <button className="ui-button" type="button" onClick={onClose}>닫기</button></header>
+      <p>이 탭의 모의 대화입니다. 상대 브라우저로 전송되지 않습니다.</p>
+      {state.notice && <p role="status">{state.notice}</p>}
+      {!session && <div className="ui-actions">
+        <button className="ui-button" type="button" disabled={!nearby}
+          onClick={() => dispatch({ type: 'request', peer, direction: 'outgoing', nearby: checkNearby(peer), now: performance.now() })}>귓속말 요청</button>
+        <button className="ui-button" type="button" disabled={!nearby}
+          onClick={() => dispatch({ type: 'request', peer, direction: 'incoming', nearby: checkNearby(peer), now: performance.now() })}>요청 받기 시연</button>
+        {!nearby && <span>가까이 이동하면 요청할 수 있습니다.</span>}
+      </div>}
+      {session?.phase === 'pending' && <>
+        <p role="status">{session.direction === 'incoming' ? '가상 요청을 받았습니다.' : '가상 응답을 기다립니다.'} 요청은 20초 동안 유효합니다.</p>
+        <div className="ui-actions">
+          <button className="ui-button ui-primary" type="button" onClick={() => respond('accept')}>
+            {session.direction === 'incoming' ? '수락' : '가상 수락'}
+          </button>
+          <button className="ui-button" type="button" onClick={() => respond('reject')}>
+            {session.direction === 'incoming' ? '거절' : '가상 거절'}
+          </button>
+          {session.direction === 'outgoing' && <button className="ui-button" type="button"
+            onClick={() => dispatch({ type: 'end', notice: '요청을 취소했습니다.' })}>요청 취소</button>}
+        </div>
+      </>}
+      {session?.phase === 'active' && <>
+        <div ref={log} className="whisper-log ui-stack" role="log" aria-label="로컬 귓속말 기록" tabIndex={0}>
+          {session.messages.length === 0 && <p>귓속말을 시작했습니다.</p>}
+          {session.messages.map(({ own, text }, index) => <p key={index}><strong>{own ? '나' : '가상 응답'} </strong>{text}</p>)}
+        </div>
+        <WhisperForm onFocusChange={onFocusChange} onReturnToGame={onReturnToGame}
+          onSend={(text) => dispatch({ type: 'send', text, nearby: checkNearby(peer) })} />
+        <div className="ui-actions">
+          <button className="ui-button" type="button" onClick={() => dispatch({ type: 'end', notice: '귓속말을 종료했습니다.' })}>대화 종료</button>
+          <button className="ui-button" type="button" onClick={() => dispatch({ type: 'end', notice: '가상 상대가 대화를 종료했습니다.' })}>상대 종료 시연</button>
+        </div>
+      </>}
+      <div className="ui-actions"><button className="ui-button" type="button" onClick={() => onReport(peer.nickname)}>신고</button></div>
+    </section>
+  )
+}

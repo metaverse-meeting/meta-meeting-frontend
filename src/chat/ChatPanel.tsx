@@ -9,24 +9,33 @@ const ERROR_MESSAGE = {
   unconfirmed: '전송을 확인하지 못했습니다. 채팅 목록을 확인해 주세요.',
 }
 
+type ReplyTarget = { id: string; nickname: string; text: string }
+type LocalReply = ReplyTarget & { target: ReplyTarget; own: boolean }
+
 type Props = {
   connected: boolean
   entries: ChatEntry[]
+  demoReplies?: boolean
+  onReport?: (name: string) => void
   onSend: (draft: string) => Promise<ChatResult>
   onFocusChange: (focused: boolean) => void
   onReturnToGame: () => void
 }
 
-export function ChatPanel({ connected, entries, onSend, onFocusChange, onReturnToGame }: Props) {
+export function ChatPanel({ connected, entries, demoReplies, onReport, onSend, onFocusChange, onReturnToGame }: Props) {
   const log = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const focusOnOpen = useRef(false)
   const composing = useRef(false)
   const sending = useRef(false)
+  const replySequence = useRef(0)
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [expanded, setExpanded] = useState(true)
+  const [replyTarget, setReplyTarget] = useState<ReplyTarget>()
+  const [replies, setReplies] = useState<LocalReply[]>([])
+  const [notice, setNotice] = useState<{ count: number; target: ReplyTarget }>()
 
   useEffect(() => {
     // 게임 조작 중 Enter 채팅 단축키
@@ -55,7 +64,18 @@ export function ChatPanel({ connected, entries, onSend, onFocusChange, onReturnT
     }
     const element = log.current
     if (element) element.scrollTop = element.scrollHeight
-  }, [entries, expanded])
+  }, [entries, expanded, replies])
+
+  function appendReply(target: ReplyTarget, own: boolean, text: string) {
+    const entry = { id: 'local-reply-' + ++replySequence.current, nickname: own ? '나' : '시연 참가자', text, target, own }
+    setReplies((current) => [...current.slice(-49), entry])
+    if (!own) setNotice((current) => ({ count: (current?.count ?? 0) + 1, target }))
+  }
+
+  function selectReply(target: ReplyTarget) {
+    setReplyTarget({ id: target.id, nickname: target.nickname, text: target.text })
+    input.current?.focus({ preventScroll: true })
+  }
 
   // 메시지 제출 및 초안 보존
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -63,6 +83,14 @@ export function ChatPanel({ connected, entries, onSend, onFocusChange, onReturnT
     const form = event.currentTarget
     const text = readChatText({ text: draft })
     if (composing.current || sending.current || !connected || text === null) return
+    if (replyTarget) {
+      appendReply(replyTarget, true, text)
+      setReplyTarget(undefined)
+      setDraft('')
+      setError('')
+      onReturnToGame()
+      return
+    }
     sending.current = true
     setPending(true)
     setError('')
@@ -83,7 +111,11 @@ export function ChatPanel({ connected, entries, onSend, onFocusChange, onReturnT
   return (
     <section className="chat-panel" aria-labelledby="chat-title">
       <div className="chat-heading">
-        <h2 id="chat-title">채팅</h2>
+        <h2 id="chat-title">광장 채팅</h2>
+        {notice && <button className="ui-button" type="button" onClick={() => {
+          setExpanded(true)
+          setNotice(undefined)
+        }}>시연 답글 {notice.count}건 확인</button>}
         <button className="ui-button" type="button" aria-expanded={expanded} aria-controls="chat-content" onClick={() => {
           if (expanded) onReturnToGame()
           setExpanded(!expanded)
@@ -91,22 +123,47 @@ export function ChatPanel({ connected, entries, onSend, onFocusChange, onReturnT
           {expanded ? '접기' : '펼치기'}
         </button>
       </div>
+      {notice && <span className="chat-reply-status" role="status">내 글에 시연 답글이 왔습니다. 대상: {notice.target.text}</span>}
       <div id="chat-content" className="chat-content" hidden={!expanded}>
         <div ref={log} className="chat-log ui-focus" role="log" aria-labelledby="chat-title" tabIndex={0}>
-          {entries.length === 0 ? <p>아직 메시지가 없습니다.</p> : (
+          {entries.length === 0 && replies.length === 0 ? <p>아직 메시지가 없습니다.</p> : (
             <ul>
               {entries.map((entry) => (
                 <li key={entry.id} className={entry.kind === 'message' ? (entry.own ? 'chat-own' : '') : 'chat-notice'}>
                   {entry.kind === 'message' ? (
-                    <><strong>{entry.nickname}{entry.own && ' (나)'}</strong><div>{entry.text}</div></>
+                    <><strong>{entry.nickname}{entry.own && ' (나)'}</strong><div>{entry.text}</div>
+                      {demoReplies && <div className="chat-entry-actions">
+                        <button className="ui-button" type="button" onClick={() => selectReply(entry)}>답글</button>
+                        {entry.own ? <button className="ui-button" type="button"
+                          onClick={() => appendReply(entry, false, '내 글에 달린 답글을 시연합니다.')}>답글 알림 시연</button> :
+                          <button className="ui-button" type="button" onClick={() => onReport?.(entry.nickname)}>신고</button>}
+                      </div>}
+                    </>
                   ) : (
                     `${entry.nickname}님이 ${entry.kind === 'join' ? '입장했습니다.' : '퇴장했습니다.'}`
                   )}
                 </li>
               ))}
+              {replies.map((entry) => <li key={entry.id} className={entry.own ? 'chat-own' : ''}>
+                <strong>{entry.nickname} · 로컬 답글</strong>
+                <div className="chat-reply-reference">{entry.target.nickname} · {entry.target.text}</div>
+                <div>{entry.text}</div>
+                <div className="chat-entry-actions">
+                  <button className="ui-button" type="button" onClick={() => selectReply(entry)}>답글</button>
+                  {entry.own && <button className="ui-button" type="button"
+                    onClick={() => appendReply(entry, false, '내 답글에 달린 답글을 시연합니다.')}>답글 알림 시연</button>}
+                </div>
+              </li>)}
             </ul>
           )}
         </div>
+        {replyTarget && <div className="chat-reply-draft">
+          <span>{replyTarget.nickname}에게 로컬 답글 · {replyTarget.text}</span>
+          <button className="ui-button" type="button" onClick={() => {
+            setReplyTarget(undefined)
+            input.current?.focus({ preventScroll: true })
+          }}>답글 취소</button>
+        </div>}
         <form
           className="chat-form ui-form-row"
           onSubmit={submit}

@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { Modal } from './ui/Modal'
 import { ChatPanel } from './chat/ChatPanel'
+import { WhisperPanel } from './chat/WhisperPanel'
+import { EMPTY_WHISPER, updateWhisper, type WhisperPeer } from './chat/whisperDemo'
 import { createMetaverseGame } from './metaverse/createMetaverseGame'
 import { createMultiplayer, type ChatEntry, type ConnectionInfo, type Multiplayer } from './metaverse/createMultiplayer'
 import { createStompMultiplayer } from './metaverse/createStompMultiplayer'
@@ -30,15 +32,52 @@ function App() {
   const dialogElement = useRef<HTMLDialogElement>(null)
   const [space, setSpace] = useState<SpaceKey>('plaza')
   const [target, setTarget] = useState<Interaction>()
-  const [dialog, setDialog] = useState<Exclude<Interaction, { kind: 'portal' }> | { kind: 'places'; name: string }>()
+  const [dialog, setDialog] = useState<Exclude<Interaction, { kind: 'portal' }> | { kind: 'places' | 'report'; name: string }>()
   const [position, setPosition] = useState<Position | null>(null)
   const [connection, setConnection] = useState<ConnectionInfo>({ status: 'connecting', count: 0 })
   const [chat, setChat] = useState<ChatEntry[]>([])
   const [credentials, setCredentials] = useState<{ token: string }>()
 
-  function focusGame() {
+  const [nearbyPeer, setNearbyPeer] = useState<WhisperPeer>()
+  const [selectedPeer, setSelectedPeer] = useState<WhisperPeer>()
+  const [selectedNearby, setSelectedNearby] = useState(false)
+  const [whisper, dispatchWhisper] = useReducer(updateWhisper, EMPTY_WHISPER)
+  const whisperPeer = whisper.session?.peer ?? selectedPeer
+
+  const setChatFocus = useCallback((focused: boolean) => {
+    chatFocused.current = focused
+    game.current?.setChatFocused(focused || dialogOpen.current)
+  }, [])
+
+  const focusGame = useCallback(() => {
     gameHost.current?.focus({ preventScroll: true })
+  }, [])
+
+  const checkNearby = useCallback((peer: WhisperPeer) => game.current?.isPeerNearby(peer.id) ?? false, [])
+
+  const requestWhisper = useCallback((peer: WhisperPeer) => {
+    const nearby = checkNearby(peer)
+    setSelectedPeer(peer)
+    setSelectedNearby(nearby)
+    dispatchWhisper({ type: 'request', peer, direction: 'outgoing', nearby, now: performance.now() })
+  }, [checkNearby])
+
+  function openReport(name: string) {
+    if (dialogOpen.current) return
+    dialogOpen.current = true
+    game.current?.setChatFocused(true)
+    setDialog({ kind: 'report', name })
   }
+
+  useEffect(() => {
+    if (!whisperPeer) return
+    const interval = window.setInterval(() => {
+      const nearby = checkNearby(whisperPeer)
+      setSelectedNearby(nearby)
+      dispatchWhisper({ type: 'observe', nearby, now: performance.now() })
+    }, 200)
+    return () => window.clearInterval(interval)
+  }, [checkNearby, whisperPeer])
 
   useEffect(() => {
     const host = gameHost.current
@@ -65,9 +104,17 @@ function App() {
         if (SHOW_COORDINATES && !disposed) setPosition(nextPosition)
       }, multiplayer.current, USE_STOMP ? undefined : {
         onTarget: setTarget,
+        onNearbyPeer: setNearbyPeer,
+        onSelectPeer: (peer) => {
+          setSelectedPeer(peer)
+          setSelectedNearby(checkNearby(peer))
+        },
+        onWhisper: requestWhisper,
         onInteract: (interaction) => {
           if (interaction.kind === 'portal') {
             activeSpace.current = interaction.destination
+            setSelectedPeer(undefined)
+            dispatchWhisper({ type: 'end', notice: '' })
             if (interaction.destination === 'plaza') multiplayer.current?.reconnect()
             else multiplayer.current?.disconnect()
             game.current?.enterSpace(interaction.destination)
@@ -106,7 +153,7 @@ function App() {
       multiplayer.current = null
       game.current = null
     }
-  }, [credentials])
+  }, [checkNearby, credentials, focusGame, requestWhisper])
 
   return (
     <main className="metaverse">
@@ -154,23 +201,35 @@ function App() {
         )}
       </div>
       <div className="hud-bottom">
-        {target && !dialog && <button className="interaction-hint" type="button" onClick={() => game.current?.interact()}>
-          <kbd>E</kbd><span>{target.name}</span>
-        </button>}
+        {!dialog && (target || (nearbyPeer && !whisperPeer)) && <div className="interaction-options">
+          {target && <button className="interaction-hint" type="button" onClick={() => game.current?.interact()}>
+            <kbd>E</kbd><span>{target.name}</span>
+          </button>}
+          {nearbyPeer && !whisperPeer && (
+            <button className="interaction-hint" type="button" onClick={() => requestWhisper(nearbyPeer)}>
+              <kbd>Q</kbd><span>{nearbyPeer.nickname}에게 귓속말 시연</span>
+            </button>
+          )}
+        </div>}
         <TouchPad onDirection={(pointer, direction) => game.current?.setTouchDirection(pointer, direction)} />
         {space === 'plaza' && <ChatPanel
           connected={connection.status === 'connected'}
           entries={chat}
+          demoReplies={!USE_STOMP}
+          onReport={openReport}
           onSend={(draft) => multiplayer.current?.sendChat(draft) ?? Promise.resolve('disconnected')}
           onReturnToGame={focusGame}
-          onFocusChange={(focused) => {
-            chatFocused.current = focused
-            game.current?.setChatFocused(focused || dialogOpen.current)
-          }}
+          onFocusChange={setChatFocus}
         />}
       </div>
+      {space === 'plaza' && whisperPeer && <WhisperPanel peer={whisperPeer} nearby={selectedNearby} checkNearby={checkNearby} state={whisper}
+        dispatch={dispatchWhisper} onFocusChange={setChatFocus} onReturnToGame={focusGame} onClose={() => {
+          dispatchWhisper({ type: 'end', notice: '' })
+          setSelectedPeer(undefined)
+          focusGame()
+        }} onReport={openReport} />}
       {dialog && (
-        <Modal dialogRef={dialogElement} title={dialog.name} wide={dialog.kind === 'places'} onClose={() => {
+        <Modal dialogRef={dialogElement} title={dialog.kind === 'report' ? '신고 안내' : dialog.name} wide={dialog.kind === 'places'} onClose={() => {
           dialogOpen.current = false
           chatFocused.current = false
           setDialog(undefined)
@@ -187,6 +246,7 @@ function App() {
               ))}
             </ul>
           </div>}
+          {dialog.kind === 'report' && <p>{dialog.name}에 대한 신고 안내입니다. 신고 접수는 서버 연동 뒤 제공됩니다.</p>}
           {dialog.kind === 'sign' && <p>{dialog.description}</p>}
         </Modal>
       )}
