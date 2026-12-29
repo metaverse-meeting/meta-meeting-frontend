@@ -4,7 +4,7 @@ export type Campus = Exclude<SpaceKey, 'plaza'>
 export type SeatType = 'women' | 'men'
 type Availability = 'open' | 'running' | 'full' | 'closed'
 type Guest = { nickname: string; avatar: string }
-type Seat = { type: SeatType; guest?: Guest }
+type Seat = { type: SeatType; own: boolean; guest?: Guest }
 type Session = { campus: Campus; seat: SeatType; joinedAt: number; startsAt: number }
 export type LobbyState = { remaining: number; session?: Session; now: number; notice: string }
 
@@ -39,6 +39,7 @@ export function readLobby(state: LobbyState, campus: Campus) {
   let guestsLeft = count - Number(ownIndex >= 0)
   const seats: Seat[] = SEAT_TYPES.map((type, index) => ({
     type,
+    own: index === ownIndex,
     guest: index === ownIndex ? { nickname: '나 (데모)', avatar: '🙂' } : guestsLeft-- > 0 ? GUESTS[index] : undefined,
   }))
   return {

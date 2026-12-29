@@ -60,6 +60,8 @@ function App() {
     gameHost.current?.focus({ preventScroll: true })
   }, [])
 
+  const showPairSpace = useCallback((active: boolean) => game.current?.setPairView(active), [])
+
   const checkNearby = useCallback((peer: WhisperPeer) => game.current?.isPeerNearby(peer.id) ?? false, [])
 
   const requestWhisper = useCallback((peer: WhisperPeer) => {
@@ -280,7 +282,7 @@ function App() {
           {groupInProgress && campusLobby && lobby.session && <GroupConversation seats={campusLobby.seats}
             startedAt={lobby.session.startsAt} setIndex={INITIAL_LOBBY.remaining - lobby.remaining - 1}
             exitRequested={groupExitRequested} onAskExit={() => setGroupExitRequested(true)} onStay={() => setGroupExitRequested(false)}
-            onExit={() => dialogElement.current?.close()} />}
+            onExit={() => dialogElement.current?.close()} onPairSpace={showPairSpace} />}
           {dialog.kind === 'group' && !groupInProgress && space !== 'plaza' && campusLobby && <GroupLobby lobby={campusLobby}
             remaining={lobby.remaining} notice={lobby.notice}
             onJoin={(seat) => dispatchLobby({ type: 'join', campus: space, seat, now: performance.now() })}

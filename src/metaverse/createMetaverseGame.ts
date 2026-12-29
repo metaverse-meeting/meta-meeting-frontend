@@ -49,6 +49,7 @@ class MetaverseScene extends Phaser.Scene {
   private nextPositionUpdate = 0
   private chatFocused = false
   private spaceKey: SpaceKey = 'plaza'
+  private pairView = false
   private mapView!: ReturnType<typeof renderSpace>
   private target?: Interaction
   private nearbyPeer?: WhisperPeer
@@ -100,9 +101,17 @@ class MetaverseScene extends Phaser.Scene {
   // 뷰포트 크기와 픽셀 배율에 맞춘 카메라 설정
   private resizeCamera({ width, height }: Phaser.Structs.Size) {
     const map = this.space
-    const zoom = Math.max(1, Math.ceil(Math.max(width / map.width, height / map.height) * 2) / 2)
+    const baseZoom = Math.max(1, Math.ceil(Math.max(width / map.width, height / map.height) * 2) / 2)
+    const zoom = this.pairView ? baseZoom * 1.5 : baseZoom
     this.cameras.main.setSize(width, height).setZoom(zoom)
       .setFollowOffset(0, Math.min(72, height / zoom / 6))
+  }
+
+  // 대학 지형을 재사용하는 1:1 카메라 설정
+  setPairView(active: boolean) {
+    if (this.spaceKey === 'plaza' || this.pairView === active) return
+    this.pairView = active
+    this.resizeCamera(this.scale.gameSize)
   }
 
   update(time: number, delta: number) {
@@ -142,6 +151,7 @@ class MetaverseScene extends Phaser.Scene {
     if (key === this.spaceKey) return
     this.syncWorld(LOCAL_WORLD, 0)
     this.bubbles.clear()
+    this.pairView = false
     this.spaceKey = key
     this.target = undefined
     this.interactions?.onTarget()
@@ -368,6 +378,7 @@ export function createMetaverseGame(
   return {
     enterSpace: (key: SpaceKey) => scene.enterSpace(key),
     interact: () => scene.interact(),
+    setPairView: (active: boolean) => scene.setPairView(active),
     isPeerNearby: (id: string) => scene.isPeerNearby(id),
     setTouchDirection: (pointer: number, direction?: Facing) => scene.setTouchDirection(pointer, direction),
     destroy: () => game.destroy(true),

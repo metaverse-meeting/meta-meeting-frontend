@@ -1,10 +1,11 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
+import { PrivateConnectionDemo } from './PrivateConnectionDemo'
 import { useScreenFocus } from '../ui/useScreenFocus'
 import { GROUP_QUESTION_SETS } from './groupQuestions'
 import { advanceGroup, CHOICE_LABEL, GROUP_TIMINGS, startGroupSession, TALK_ROUNDS, type GroupAction, type GroupState } from './groupSessionDemo'
 import './groupConversation.css'
 
-type Seat = { type: 'women' | 'men'; guest?: { nickname: string; avatar: string } }
+type Seat = { type: 'women' | 'men'; own: boolean; guest?: { nickname: string; avatar: string } }
 type Props = {
   seats: readonly Seat[]
   startedAt: number
@@ -13,6 +14,7 @@ type Props = {
   onAskExit: () => void
   onStay: () => void
   onExit: () => void
+  onPairSpace: (active: boolean) => void
 }
 
 type VoiceStatus = { connection: 'unavailable'; muted: boolean }
@@ -38,7 +40,7 @@ function MicControls({ voice, onToggle }: { voice: VoiceStatus; onToggle: () => 
   )
 }
 
-export function GroupConversation({ seats, startedAt, setIndex, exitRequested, onAskExit, onStay, onExit }: Props) {
+export function GroupConversation({ seats, startedAt, setIndex, exitRequested, onAskExit, onStay, onExit, onPairSpace }: Props) {
   const [state, dispatch] = useReducer(
     (previous: GroupState, action: GroupAction) => advanceGroup(TIMING, previous, action),
     startedAt, (now) => startGroupSession(now, TIMING),
@@ -64,66 +66,66 @@ export function GroupConversation({ seats, startedAt, setIndex, exitRequested, o
 
   return (
     <div className="ui-stack" ref={root}>
-      <p className="ui-status">{QUICK ? '개발용 압축 시간 · 자기소개 12초 / 타임 24초' : '실제 시간 기준 · 자기소개 2분 / 타임 5분'} · 로컬 데모</p>
-      <h3 data-screen-title tabIndex={-1}>{PHASE_LABEL[state.phase]}</h3>
-      <div className="group-progress">
-        <strong>{state.phase === 'intro' ? '대화 시작 전' : `${state.round} / ${TALK_ROUNDS}타임`}</strong>
-        {!finished && <span role="timer">남은 시간 {clock(state.deadlineAt - state.time)}</span>}
-      </div>
-      <ul className="group-characters" aria-label="그룹 참가자 자리">
-        {seats.map(({ type, guest }, index) => {
-          const nickname = guest?.nickname ?? '빈 자리'
-          const intro = DEMO_INTROS[index]
-          return <li key={index} className="ui-card">
-            {state.phase === 'intro' && <div className="group-profile-card"><strong>{nickname}</strong><p>{intro}</p></div>}
-            <button type="button" className="group-avatar ui-button" aria-label={nickname + ' 프로필 확인'} aria-expanded={profile === index && state.phase !== 'intro'}
-              disabled={state.phase === 'intro'} onClick={() => setProfile(profile === index ? undefined : index)}>
-              <span aria-hidden="true">{guest?.avatar ?? '○'}</span> {nickname}
-            </button>
-            <div className="ui-muted">{type === 'women' ? '여성 좌석' : '남성 좌석'}</div>
-            {state.choices && <div>선택 <strong>{CHOICE_LABEL[state.choices[index]]}</strong></div>}
-          </li>
-        })}
-      </ul>
-      {state.phase !== 'intro' && profile !== undefined && (
-        <aside className="ui-card" aria-label="참가자 프로필" role="status">
-          <strong>{seats[profile]?.guest?.nickname}</strong><p>{DEMO_INTROS[profile]}</p>
-        </aside>
-      )}
-      {state.phase === 'select' && <>
-        {state.voteResult && <p className="ui-muted">투표 결과 · 다음 질문 {state.voteResult.next}표 / 이어가기 {state.voteResult.keep}표</p>}
-        <p><strong>{question.prompt}</strong></p>
-        <div className="group-choices">
-          {([['A', question.a], ['B', question.b], ['skip', '선택 안 함']] as const).map(([choice, label]) => (
-            <button key={choice} type="button" className="ui-button" onClick={() => dispatch({ type: 'choose', choice, now: performance.now() })}>
-              {choice === 'skip' ? label : choice + '. ' + label}
-            </button>
-          ))}
+      {finished ? <PrivateConnectionDemo seats={seats} startedAt={state.time} quick={QUICK} onExit={onExit} onPairSpace={onPairSpace} /> : <>
+        <p className="ui-status">{QUICK ? '개발용 압축 시간 · 자기소개 12초 / 타임 24초' : '실제 시간 기준 · 자기소개 2분 / 타임 5분'} · 로컬 데모</p>
+        <h3 data-screen-title tabIndex={-1}>{PHASE_LABEL[state.phase]}</h3>
+        <div className="group-progress">
+          <strong>{state.phase === 'intro' ? '대화 시작 전' : `${state.round} / ${TALK_ROUNDS}타임`}</strong>
+          <span role="timer">남은 시간 {clock(state.deadlineAt - state.time)}</span>
         </div>
-      </>}
-      {state.phase === 'talk' && <>
-        <div className="ui-card"><strong>{question.prompt}</strong><p>A. {question.a}</p><p>B. {question.b}</p></div>
-        {state.firstSpeaker !== undefined && <p className="ui-status" role="status">첫 발화자 · {seats[state.firstSpeaker]?.guest?.nickname}</p>}
-        {state.continuing && <p className="ui-status" role="status">같은 질문을 이어갑니다. 다음 질문 {state.voteResult?.next}표 / 이어가기 {state.voteResult?.keep}표</p>}
-        <details className="ui-card" key={state.question}><summary>후속 질문 보기</summary><p>{question.followUp}</p></details>
-      </>}
-      {state.phase === 'vote' && <>
-        <p>다음 타임에 어떤 이야기를 할까요? 동률이면 같은 질문을 이어갑니다.</p>
-        <div className="ui-actions">
-          <button type="button" className="ui-button" onClick={() => dispatch({ type: 'vote', vote: 'next', now: performance.now() })}>다음 질문</button>
-          <button type="button" className="ui-button" onClick={() => dispatch({ type: 'vote', vote: 'continue', now: performance.now() })}>같은 질문 이어가기</button>
-        </div>
-      </>}
-      {finished ? <div className="ui-actions"><button type="button" className="ui-button ui-primary" onClick={onExit}>광장 복귀</button></div> : <>
+        <ul className="group-characters" aria-label="그룹 참가자 자리">
+          {seats.map(({ type, guest }, index) => {
+            const nickname = guest?.nickname ?? '빈 자리'
+            const intro = DEMO_INTROS[index]
+            return <li key={index} className="ui-card">
+              {state.phase === 'intro' && <div className="group-profile-card"><strong>{nickname}</strong><p>{intro}</p></div>}
+              <button type="button" className="group-avatar ui-button" aria-label={nickname + ' 프로필 확인'} aria-expanded={profile === index && state.phase !== 'intro'}
+                disabled={state.phase === 'intro'} onClick={() => setProfile(profile === index ? undefined : index)}>
+                <span aria-hidden="true">{guest?.avatar ?? '○'}</span> {nickname}
+              </button>
+              <div className="ui-muted">{type === 'women' ? '여성 좌석' : '남성 좌석'}</div>
+              {state.choices && <div>선택 <strong>{CHOICE_LABEL[state.choices[index]]}</strong></div>}
+            </li>
+          })}
+        </ul>
+        {state.phase !== 'intro' && profile !== undefined && (
+          <aside className="ui-card" aria-label="참가자 프로필" role="status">
+            <strong>{seats[profile]?.guest?.nickname}</strong><p>{DEMO_INTROS[profile]}</p>
+          </aside>
+        )}
+        {state.phase === 'select' && <>
+          {state.voteResult && <p className="ui-muted">투표 결과 · 다음 질문 {state.voteResult.next}표 / 이어가기 {state.voteResult.keep}표</p>}
+          <p><strong>{question.prompt}</strong></p>
+          <div className="group-choices">
+            {([['A', question.a], ['B', question.b], ['skip', '선택 안 함']] as const).map(([choice, label]) => (
+              <button key={choice} type="button" className="ui-button" onClick={() => dispatch({ type: 'choose', choice, now: performance.now() })}>
+                {choice === 'skip' ? label : choice + '. ' + label}
+              </button>
+            ))}
+          </div>
+        </>}
+        {state.phase === 'talk' && <>
+          <div className="ui-card"><strong>{question.prompt}</strong><p>A. {question.a}</p><p>B. {question.b}</p></div>
+          {state.firstSpeaker !== undefined && <p className="ui-status" role="status">첫 발화자 · {seats[state.firstSpeaker]?.guest?.nickname}</p>}
+          {state.continuing && <p className="ui-status" role="status">같은 질문을 이어갑니다. 다음 질문 {state.voteResult?.next}표 / 이어가기 {state.voteResult?.keep}표</p>}
+          <details className="ui-card" key={state.question}><summary>후속 질문 보기</summary><p>{question.followUp}</p></details>
+        </>}
+        {state.phase === 'vote' && <>
+          <p>다음 타임에 어떤 이야기를 할까요? 동률이면 같은 질문을 이어갑니다.</p>
+          <div className="ui-actions">
+            <button type="button" className="ui-button" onClick={() => dispatch({ type: 'vote', vote: 'next', now: performance.now() })}>다음 질문</button>
+            <button type="button" className="ui-button" onClick={() => dispatch({ type: 'vote', vote: 'continue', now: performance.now() })}>같은 질문 이어가기</button>
+          </div>
+        </>}
         <MicControls voice={voice} onToggle={() => setVoice((current) => ({ ...current, muted: !current.muted }))} />
         <div className="ui-actions">
           <button type="button" className="ui-button" aria-expanded={report} onClick={() => setReport(!report)}>신고 안내</button>
           <button type="button" className="ui-button" onClick={onAskExit}>그룹 나가기</button>
         </div>
+        {report && <p className="ui-status" role="status">신고 접수는 운영 서버 연결 후 제공됩니다. 대화를 중단하려면 그룹 나가기를 선택하세요.</p>}
       </>}
-      {report && !finished && <p className="ui-status" role="status">신고 접수는 운영 서버 연결 후 제공됩니다. 대화를 중단하려면 그룹 나가기를 선택하세요.</p>}
       {exitRequested && <section className="ui-card ui-stack" aria-labelledby="group-exit-title">
-        <h3 id="group-exit-title" ref={exitHeading} tabIndex={-1}>그룹에서 나갈까요?</h3>
+        <h3 id="group-exit-title" ref={exitHeading} tabIndex={-1}>만남을 종료할까요?</h3>
         <p>현재 로컬 데모를 종료하고 광장으로 복귀합니다.</p>
         <div className="ui-actions">
           <button type="button" className="ui-button" onClick={() => {
