@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { CAMPUS_ART } from './assets/designAssets'
 import { GroupConversation } from './game/GroupConversation'
 import { GroupLobby } from './game/GroupLobby'
 import { AVAILABILITY_LABEL, INITIAL_LOBBY, readLobby, updateLobby } from './game/groupLobbyDemo'
@@ -237,7 +238,7 @@ function App() {
   }
 
   return (
-    <main className="metaverse">
+    <main className={space === 'plaza' ? 'metaverse' : 'metaverse metaverse-campus'}>
       <div
         className="plaza-game"
         ref={gameHost}
@@ -326,7 +327,7 @@ function App() {
           </div>}
           {dialog.kind === 'report' && <SafetyNotice initialKind="report" />}
           {dialog.kind === 'support' && <SafetyNotice />}
-          {groupInProgress && campusLobby && lobby.session && <GroupConversation seats={campusLobby.seats}
+          {groupInProgress && campusLobby && lobby.session && <GroupConversation seats={campusLobby.seats} campusBackdrop={space === 'plaza' ? undefined : CAMPUS_ART[space]}
             startedAt={lobby.session.startsAt} setIndex={INITIAL_LOBBY.remaining - lobby.remaining - 1}
             exitRequested={groupExitRequested} onAskExit={() => setGroupExitRequested(true)} onStay={() => setGroupExitRequested(false)}
             onExit={() => dialogElement.current?.close()} onPairSpace={showPairSpace}

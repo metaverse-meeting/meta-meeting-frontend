@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
+import { AVATAR_ART } from '../assets/designAssets'
 import { SafetyNotice } from '../ui/SafetyNotice'
 import { safetyLog } from './safetyEvents'
 import { PrivateConnectionDemo } from './PrivateConnectionDemo'
@@ -10,6 +11,7 @@ import './groupConversation.css'
 type Seat = { type: 'women' | 'men'; own: boolean; guest?: { nickname: string; avatar: string } }
 type Props = {
   seats: readonly Seat[]
+  campusBackdrop?: string
   startedAt: number
   setIndex: number
   exitRequested: boolean
@@ -44,7 +46,7 @@ function MicControls({ voice, onToggle }: { voice: VoiceStatus; onToggle: () => 
 }
 
 // 그룹 대화 타이머와 단계별 UI 연결
-export function GroupConversation({ seats, startedAt, setIndex, exitRequested, onAskExit, onStay, onExit, onPairSpace, onCancelDemo }: Props) {
+export function GroupConversation({ seats, campusBackdrop, startedAt, setIndex, exitRequested, onAskExit, onStay, onExit, onPairSpace, onCancelDemo }: Props) {
   const [state, dispatch] = useReducer(
     (previous: GroupState, action: GroupAction) => advanceGroup(TIMING, previous, action),
     startedAt, (now) => startGroupSession(now, TIMING),
@@ -77,7 +79,7 @@ export function GroupConversation({ seats, startedAt, setIndex, exitRequested, o
         <div className="ui-actions"><button type="button" className="ui-button ui-primary" onClick={() => setInterrupted(false)}>가상 연결 복구</button></div>
       </section>}
       <div hidden={interrupted} inert={interrupted}>
-      {finished ? <PrivateConnectionDemo seats={seats} startedAt={state.time} quick={QUICK} interrupted={interrupted}
+      {finished ? <PrivateConnectionDemo seats={seats} campusBackdrop={campusBackdrop} startedAt={state.time} quick={QUICK} interrupted={interrupted}
         onExit={onExit} onPairSpace={onPairSpace} /> : <div className="ui-stack">
         <p className="ui-status">{QUICK ? '개발용 압축 시간 · 자기소개 12초 / 타임 24초' : '실제 시간 기준 · 자기소개 2분 / 타임 5분'} · 로컬 데모</p>
         <h3 data-screen-title tabIndex={-1}>{PHASE_LABEL[state.phase]}</h3>
@@ -85,7 +87,8 @@ export function GroupConversation({ seats, startedAt, setIndex, exitRequested, o
           <strong>{state.phase === 'intro' ? '대화 시작 전' : `${state.round} / ${TALK_ROUNDS}타임`}</strong>
           <span role="timer">남은 시간 {clock(state.deadlineAt - state.time)}</span>
         </div>
-        <ul className="group-characters" aria-label="그룹 참가자 자리">
+        <ul className={'group-characters' + (campusBackdrop ? ' campus-stage' : '')}
+          style={campusBackdrop ? { backgroundImage: 'url(' + campusBackdrop + ')' } : undefined} aria-label="그룹 참가자 자리">
           {seats.map(({ type, guest }, index) => {
             const nickname = guest?.nickname ?? '빈 자리'
             const intro = DEMO_INTROS[index]
@@ -93,7 +96,7 @@ export function GroupConversation({ seats, startedAt, setIndex, exitRequested, o
               {state.phase === 'intro' && <div className="group-profile-card"><strong>{nickname}</strong><p>{intro}</p></div>}
               <button type="button" className="group-avatar ui-button" aria-label={nickname + ' 프로필 확인'} aria-expanded={profile === index && state.phase !== 'intro'}
                 disabled={state.phase === 'intro'} onClick={() => setProfile(profile === index ? undefined : index)}>
-                <span aria-hidden="true">{guest?.avatar ?? '○'}</span> {nickname}
+                {guest && <img className="seat-avatar" src={AVATAR_ART[type]} alt="" width={32} height={40} />} {nickname}
               </button>
               <div className="ui-muted">{type === 'women' ? '여성 좌석' : '남성 좌석'}</div>
               {state.choices && <div>선택 <strong>{CHOICE_LABEL[state.choices[index]]}</strong></div>}

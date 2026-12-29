@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
+import { AVATAR_ART } from '../assets/designAssets'
 import { safetyLog } from './safetyEvents'
 import { useScreenFocus } from '../ui/useScreenFocus'
 import {
@@ -8,7 +9,7 @@ import {
 import './privateConnection.css'
 
 type Character = { nickname: string; avatar: string }
-type Props = { seats: readonly { own: boolean; guest?: Character }[]; startedAt: number; quick: boolean; interrupted: boolean; onExit: () => void; onPairSpace: (active: boolean) => void }
+type Props = { seats: readonly { type: keyof typeof AVATAR_ART; own: boolean; guest?: Character }[]; campusBackdrop?: string; startedAt: number; quick: boolean; interrupted: boolean; onExit: () => void; onPairSpace: (active: boolean) => void }
 
 const SCENARIOS = [
   ['mutual', '상호 선택과 공개 동의'],
@@ -35,7 +36,7 @@ function remaining(state: Extract<ConnectionState, { now: number }>) {
 }
 
 // 비공개 선택과 1:1 시연 화면 연결
-export function PrivateConnectionDemo({ seats, startedAt, quick, interrupted, onExit, onPairSpace }: Props) {
+export function PrivateConnectionDemo({ seats, campusBackdrop, startedAt, quick, interrupted, onExit, onPairSpace }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const [target, setTarget] = useState<number | null>()
   const [confirming, setConfirming] = useState(false)
@@ -54,7 +55,8 @@ export function PrivateConnectionDemo({ seats, startedAt, quick, interrupted, on
   )
   const timed = 'deadlineAt' in state
   const partner = 'peer' in state ? seats[state.peer]?.guest : undefined
-  const me = seats.find((seat) => seat.own)?.guest
+  const mySeat = seats.find((seat) => seat.own)
+  const theirSeat = 'peer' in state ? seats[state.peer] : undefined
   useScreenFocus(root, state.phase + (state.phase === 'ballot' && confirming ? ':confirm' : ''))
 
   useEffect(() => {
@@ -117,9 +119,11 @@ export function PrivateConnectionDemo({ seats, startedAt, quick, interrupted, on
           }}>1:1 공간 이동</button></div>
       </div>}
       {state.phase === 'pair' && <>
-        <div className="pair-room ui-card" aria-label="시연 1:1 공간">
-          <p><span aria-hidden="true">{me?.avatar}</span> {me?.nickname}</p>
-          <p><span aria-hidden="true">{partner?.avatar}</span> {partner?.nickname}</p>
+        <div className={'pair-room ui-card' + (campusBackdrop ? ' campus-stage' : '')} aria-label="시연 1:1 공간"
+          style={campusBackdrop ? { backgroundImage: 'url(' + campusBackdrop + ')' } : undefined}>
+          {[mySeat, theirSeat].map((seat) => seat?.guest && <p className="ui-card" key={seat.own ? 'self' : 'partner'}>
+            <img className="seat-avatar" src={AVATAR_ART[seat.type]} alt="" width={32} height={40} /> {seat.guest.nickname}
+          </p>)}
         </div>
         <p role="status">음성 미연결 · {quick ? '12초 압축 타이머' : '5분 대화 타이머'} 시연</p>
       </>}
