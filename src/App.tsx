@@ -1,18 +1,18 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import { MatchingDemo } from './matching/MatchingDemo'
-import { EMPTY_MATCHING, updateDemoMatching } from './matching/demoMatching'
-import { QuizDemo } from './game/QuizDemo'
+import { useEffect, useRef, useState } from 'react'
 import { Modal } from './ui/Modal'
 import { ChatPanel } from './chat/ChatPanel'
 import { createMetaverseGame } from './metaverse/createMetaverseGame'
 import { createMultiplayer, type ChatEntry, type ConnectionInfo, type Multiplayer } from './metaverse/createMultiplayer'
 import { createStompMultiplayer } from './metaverse/createStompMultiplayer'
-import { SPACES, type SpaceKey, type Interaction } from './metaverse/spaces'
+import { CAMPUSES_BY_KEY, SPACES, type SpaceKey, type Interaction } from './metaverse/spaces'
+import { CAMPUSES } from './metaverse/roundPlaza'
+import { TouchPad } from './metaverse/TouchPad'
 import type { Position } from './metaverse/prototypeProtocol'
 
 const SERVER_URL = import.meta.env.VITE_PROTOTYPE_SOCKET_URL || 'http://127.0.0.1:3001'
 const USE_STOMP = import.meta.env.VITE_REALTIME_TRANSPORT === 'stomp'
 const CHAT_ENTRY_LIMIT = 100
+const LOCAL_GROUP_LIMIT = 3
 const SHOW_COORDINATES = new URLSearchParams(window.location.search).get('coords') === '1'
 const STATUS_LABEL = {
   connecting: '연결 중',
@@ -30,15 +30,11 @@ function App() {
   const dialogElement = useRef<HTMLDialogElement>(null)
   const [space, setSpace] = useState<SpaceKey>('plaza')
   const [target, setTarget] = useState<Interaction>()
-  const [dialog, setDialog] = useState<Exclude<Interaction, { kind: 'portal' }> | { kind: 'matching'; name: string }>()
-  const [matching, dispatchMatching] = useReducer(updateDemoMatching, EMPTY_MATCHING)
-  const awardDemoTickets = useCallback((count: number) => dispatchMatching({ type: 'award', count }), [])
+  const [dialog, setDialog] = useState<Exclude<Interaction, { kind: 'portal' }> | { kind: 'places'; name: string }>()
   const [position, setPosition] = useState<Position | null>(null)
   const [connection, setConnection] = useState<ConnectionInfo>({ status: 'connecting', count: 0 })
   const [chat, setChat] = useState<ChatEntry[]>([])
   const [credentials, setCredentials] = useState<{ token: string }>()
-
-  const closeDialog = useCallback(() => dialogElement.current?.close(), [])
 
   function focusGame() {
     gameHost.current?.focus({ preventScroll: true })
@@ -129,15 +125,18 @@ function App() {
               <p role="status">서버 {STATUS_LABEL[connection.status]} · 접속 인원 {connection.count}명</p>
               {connection.message && <p role="alert">{connection.message}</p>}
             </>
-          ) : <p role="status">로컬 시연 · 대학 공간</p>}
+          ) : <p role="status">{CAMPUSES_BY_KEY[space].place} · 모집 상태 미연동</p>}
           {SHOW_COORDINATES && position && <p>좌표 X {position.x}, Y {position.y}</p>}
         </header>
-        {!USE_STOMP && <button type="button" className="matching-menu" onClick={() => {
-          if (dialogOpen.current) return
-          dialogOpen.current = true
-          game.current?.setChatFocused(true)
-          setDialog({ kind: 'matching', name: '매칭 체험' })
-        }}><strong>매칭</strong><span>시연용 {matching.tickets}장</span></button>}
+        {!USE_STOMP && <div className="place-menu">
+          <p>남은 그룹 참여 <strong>{LOCAL_GROUP_LIMIT}회</strong> <small>로컬 기준</small></p>
+          <button type="button" onClick={() => {
+            if (dialogOpen.current) return
+            dialogOpen.current = true
+            game.current?.setChatFocused(true)
+            setDialog({ kind: 'places', name: '대학별 장소 현황' })
+          }}>장소 현황</button>
+        </div>}
         {USE_STOMP && (
           <form className="stomp-auth" onSubmit={(event) => {
             event.preventDefault()
@@ -155,7 +154,10 @@ function App() {
         )}
       </div>
       <div className="hud-bottom">
-        {target && !dialog && <p className="interaction-hint"><kbd>E</kbd><span>{target.name}</span></p>}
+        {target && !dialog && <button className="interaction-hint" type="button" onClick={() => game.current?.interact()}>
+          <kbd>E</kbd><span>{target.name}</span>
+        </button>}
+        <TouchPad onDirection={(pointer, direction) => game.current?.setTouchDirection(pointer, direction)} />
         {space === 'plaza' && <ChatPanel
           connected={connection.status === 'connected'}
           entries={chat}
@@ -168,15 +170,23 @@ function App() {
         />}
       </div>
       {dialog && (
-        <Modal dialogRef={dialogElement} title={dialog.name} wide={dialog.kind !== 'sign'} onClose={() => {
+        <Modal dialogRef={dialogElement} title={dialog.name} wide={dialog.kind === 'places'} onClose={() => {
           dialogOpen.current = false
           chatFocused.current = false
           setDialog(undefined)
           game.current?.setChatFocused(false)
           focusGame()
         }}>
-          {dialog.kind === 'gameBooth' && <QuizDemo onClose={closeDialog} onAward={awardDemoTickets} />}
-          {dialog.kind === 'matching' && <MatchingDemo state={matching} dispatch={dispatchMatching} />}
+          {dialog.kind === 'places' && <div className="ui-stack">
+            <p className="ui-status">모집·자리 정보는 이벤트 서버 연결 후 표시됩니다.</p>
+            <ul className="place-list ui-stack">
+              {CAMPUSES.map(({ key, name, place }) => (
+                <li className="ui-card" key={key}>
+                  <strong>{name}</strong><div>{place} · <span className="ui-muted">모집 상태 미연동</span></div>
+                </li>
+              ))}
+            </ul>
+          </div>}
           {dialog.kind === 'sign' && <p>{dialog.description}</p>}
         </Modal>
       )}

@@ -33,7 +33,7 @@ const BUILDINGS: readonly Obstacle[] = [
   { kind: 'house', x: 770, y: 510, width: 148, height: 103, color: '#d6a24e' },
 ]
 
-export const OBSTACLES: readonly Obstacle[] = [
+const LEGACY_OBSTACLES: readonly Obstacle[] = [
   ...BUILDINGS,
   { kind: 'fountain', x: 530, y: 328, width: 92, height: 78 },
   { kind: 'bench', x: 438, y: 350, width: 43, height: 15 },
@@ -49,12 +49,25 @@ export const OBSTACLES: readonly Obstacle[] = [
   ].map(([x, y]): Obstacle => ({ kind: 'tree', x, y, width: 26, height: 24 })),
 ]
 
+export const OBSTACLES: readonly Obstacle[] = [
+  { kind: 'house', x: 42, y: 100, width: 148, height: 103, color: '#d87863' },
+  { kind: 'house', x: 962, y: 100, width: 148, height: 103, color: '#669dc5' },
+  { kind: 'fountain', x: 530, y: 328, width: 92, height: 78 },
+  { kind: 'bench', x: 390, y: 426, width: 43, height: 15 },
+  { kind: 'bench', x: 719, y: 426, width: 43, height: 15 },
+  ...[[85, 252], [1040, 252], [188, 490], [940, 490], [84, 634], [1050, 625],
+    [410, 92], [714, 92], [520, 672], [605, 672]].map(([x, y]): Obstacle =>
+    ({ kind: 'tree', x, y, width: 26, height: 24 })),
+]
+
 export const START_POSITIONS: readonly Position[] = [
   ...[550, 584, 516, 618, 482, 652, 448, 686].map((x) => ({ x, y: 466 })),
   ...[452, 488, 524, 560, 596, 632, 668, 704].map((x) => ({ x, y: 303 })),
 ]
 
-const PLAZA_GEOMETRY = { width: WORLD_WIDTH, height: WORLD_HEIGHT, obstacles: OBSTACLES }
+export const LEGACY_PLAZA_GEOMETRY = { width: WORLD_WIDTH, height: WORLD_HEIGHT, obstacles: LEGACY_OBSTACLES }
+
+export const PLAZA_GEOMETRY = { width: WORLD_WIDTH, height: WORLD_HEIGHT, obstacles: OBSTACLES }
 
 // 공유 발밑 충돌 판정
 export function canStand(x: number, y: number, map: MapGeometry = PLAZA_GEOMETRY): boolean {

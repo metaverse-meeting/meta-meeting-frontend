@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import type { Multiplayer, World } from './createMultiplayer'
 import { placeLabel } from './labelPlacement'
 import { moveOnPlaza, type Rect } from './plazaMap'
-import { SPACES, findInteraction, type Interaction, type SpaceKey } from './spaces'
+import { LEGACY_PLAZA, SPACES, findInteraction, type Interaction, type SpaceKey } from './spaces'
 import { avatarTexture, renderSpace } from './plazaArt'
 import type { ChatMessage, Facing, Player, Position } from './prototypeProtocol'
 
@@ -36,6 +36,7 @@ class MetaverseScene extends Phaser.Scene {
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys
   private wasd!: Record<'up' | 'down' | 'left' | 'right', Phaser.Input.Keyboard.Key>
   private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  private readonly touchDirections = new Map<number, Facing>()
   private readonly direction = new Phaser.Math.Vector2()
   private lastPosition?: Position
   private nextPositionUpdate = 0
@@ -52,11 +53,15 @@ class MetaverseScene extends Phaser.Scene {
     this.interactions = interactions
   }
 
+  private get space() {
+    return this.spaceKey === 'plaza' && !this.interactions ? LEGACY_PLAZA : SPACES[this.spaceKey]
+  }
+
   create() {
-    this.local = this.createAvatar(SPACES.plaza.spawn)
-    this.mapView = renderSpace(this, 'plaza', !!this.interactions)
+    this.local = this.createAvatar(this.space.spawn)
+    this.mapView = renderSpace(this, this.space, this.interactions ? 'round' : 'legacy')
     const camera = this.cameras.main
-    camera.setBounds(0, 0, SPACES.plaza.width, SPACES.plaza.height)
+    camera.setBounds(0, 0, this.space.width, this.space.height)
     camera.startFollow(this.local.body, true)
     this.resizeCamera(this.scale.gameSize)
     this.scale.on(Phaser.Scale.Events.RESIZE, this.resizeCamera, this)
@@ -65,8 +70,13 @@ class MetaverseScene extends Phaser.Scene {
     })
 
     const keyboard = this.input.keyboard!
-    keyboard.on('keydown-E', this.interact, this)
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => keyboard.off('keydown-E', this.interact, this))
+    keyboard.on('keydown-E', this.onInteractKey, this)
+    const clearTouch = () => this.touchDirections.clear()
+    this.game.events.on(Phaser.Core.Events.BLUR, clearTouch)
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      keyboard.off('keydown-E', this.onInteractKey, this)
+      this.game.events.off(Phaser.Core.Events.BLUR, clearTouch)
+    })
     const { W, A, S, D } = Phaser.Input.Keyboard.KeyCodes
     this.cursors = keyboard.createCursorKeys()
     this.wasd = {
@@ -79,7 +89,7 @@ class MetaverseScene extends Phaser.Scene {
 
   // 뷰포트 크기와 픽셀 배율에 맞춘 카메라 설정
   private resizeCamera({ width, height }: Phaser.Structs.Size) {
-    const map = SPACES[this.spaceKey]
+    const map = this.space
     const zoom = Math.max(1, Math.ceil(Math.max(width / map.width, height / map.height) * 2) / 2)
     this.cameras.main.setSize(width, height).setZoom(zoom)
       .setFollowOffset(0, Math.min(72, height / zoom / 6))
@@ -92,7 +102,7 @@ class MetaverseScene extends Phaser.Scene {
     const { x, y } = this.local.body
     if (this.spaceKey === 'plaza') this.multiplayer.setPosition(x, y, this.local.facing, localMoving)
     if (this.interactions) {
-      const target = findInteraction(SPACES[this.spaceKey].interactions, this.local.body)
+      const target = findInteraction(this.space.interactions, this.local.body)
       if (target !== this.target) {
         for (const item of this.mapView.labels) {
           const active = item.target === target
@@ -125,25 +135,35 @@ class MetaverseScene extends Phaser.Scene {
     this.target = undefined
     this.interactions?.onTarget()
     for (const object of this.mapView.objects) object.destroy()
-    this.mapView = renderSpace(this, key, true)
-    const map = SPACES[key]
+    const map = this.space
+    this.mapView = renderSpace(this, map, key === 'plaza' ? 'round' : 'campus')
     this.local.body.setPosition(map.spawn.x, map.spawn.y)
     this.local.facing = 'down'
     this.cameras.main.setBounds(0, 0, map.width, map.height)
     this.resizeCamera(this.scale.gameSize)
     if (!this.reducedMotion.matches) this.cameras.main.fadeIn(150, 28, 44, 37)
+    this.touchDirections.clear()
     this.input.keyboard?.resetKeys()
   }
 
-  private interact(event: KeyboardEvent) {
-    if (!event.repeat && !event.isComposing && event.keyCode !== 229 && !this.chatFocused && this.target) {
-      this.interactions?.onInteract(this.target)
-    }
+  private onInteractKey(event: KeyboardEvent) {
+    if (!event.repeat && !event.isComposing && event.keyCode !== 229) this.interact()
+  }
+
+  interact() {
+    if (!this.chatFocused && this.target) this.interactions?.onInteract(this.target)
+  }
+
+  // 포인터별 터치 방향 및 해제
+  setTouchDirection(pointer: number, direction?: Facing) {
+    if (direction && !this.chatFocused) this.touchDirections.set(pointer, direction)
+    else this.touchDirections.delete(pointer)
   }
 
   // 채팅 및 모달 포커스 전환 시 이동 키 초기화
   setChatFocused(focused: boolean) {
     this.chatFocused = focused
+    this.touchDirections.clear()
     this.input?.keyboard?.resetKeys()
   }
 
@@ -159,17 +179,18 @@ class MetaverseScene extends Phaser.Scene {
 
   private moveLocalPlayer(delta: number): boolean {
     const { cursors, wasd, direction, local } = this
+    const touch = new Set(this.touchDirections.values())
     direction.set(
-      Number(cursors.right.isDown || wasd.right.isDown) -
-        Number(cursors.left.isDown || wasd.left.isDown),
-      Number(cursors.down.isDown || wasd.down.isDown) -
-        Number(cursors.up.isDown || wasd.up.isDown),
+      Number(cursors.right.isDown || wasd.right.isDown || touch.has('right')) -
+        Number(cursors.left.isDown || wasd.left.isDown || touch.has('left')),
+      Number(cursors.down.isDown || wasd.down.isDown || touch.has('down')) -
+        Number(cursors.up.isDown || wasd.up.isDown || touch.has('up')),
     )
     if (direction.lengthSq() === 0) return false
     if (direction.x !== 0) local.facing = direction.x > 0 ? 'right' : 'left'
     else local.facing = direction.y > 0 ? 'down' : 'up'
     direction.normalize().scale((MOVE_SPEED * Math.min(delta, 50)) / 1000)
-    const position = moveOnPlaza(local.body, direction.x, direction.y, SPACES[this.spaceKey])
+    const position = moveOnPlaza(local.body, direction.x, direction.y, this.space)
     const moved = position.x !== local.body.x || position.y !== local.body.y
     local.body.setPosition(position.x, position.y)
     return moved
@@ -195,7 +216,7 @@ class MetaverseScene extends Phaser.Scene {
 
   // 고정 오브젝트를 피하는 닉네임 배치
   private layoutNicknames() {
-    const space = SPACES[this.spaceKey]
+    const space = this.space
     const avatars = [this.local, ...this.remoteCharacters.values()]
     const occupied: Rect[] = avatars.map(({ body }) => ({
       x: body.x - 13, y: body.y - 39, width: 26, height: 40,
@@ -236,7 +257,7 @@ class MetaverseScene extends Phaser.Scene {
     if (bubble.text !== notice.text) bubble.setText(notice.text)
     const preferredY = label.y - 4
     const bubbleY = preferredY < bubble.height ? body.y + 26 + bubble.height : preferredY
-    bubble.setPosition(Phaser.Math.Clamp(body.x, bubble.width / 2, SPACES[this.spaceKey].width - bubble.width / 2), bubbleY)
+    bubble.setPosition(Phaser.Math.Clamp(body.x, bubble.width / 2, this.space.width - bubble.width / 2), bubbleY)
       .setVisible(true)
   }
 
@@ -299,6 +320,8 @@ export function createMetaverseGame(
   })
   return {
     enterSpace: (key: SpaceKey) => scene.enterSpace(key),
+    interact: () => scene.interact(),
+    setTouchDirection: (pointer: number, direction?: Facing) => scene.setTouchDirection(pointer, direction),
     destroy: () => game.destroy(true),
     setChatFocused: (focused: boolean) => scene.setChatFocused(focused),
     showChatBubble: (message: ChatMessage) => scene.showChatBubble(message),

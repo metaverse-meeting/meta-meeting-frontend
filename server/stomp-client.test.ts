@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { Client, IMessage, IFrame, IPublishParams, messageCallbackType } from '@stomp/stompjs'
 import { createStompMultiplayer } from '../src/metaverse/createStompMultiplayer.ts'
 import type { ChatEntry, ConnectionInfo } from '../src/metaverse/createMultiplayer.ts'
-import { canStand } from '../src/metaverse/plazaMap.ts'
+import { canStand, LEGACY_PLAZA_GEOMETRY } from '../src/metaverse/plazaMap.ts'
 import { DESTINATION, PLAZA_MAP, parseEnvelope } from '../src/metaverse/stompProtocol.ts'
 
 const player = { userId: 2, nickname: '참가자', avatarCode: 'cat' }
@@ -55,7 +55,7 @@ test('STOMP parsing validates type, timestamps, pose batches, and IDs', () => {
   assert.deepEqual(parseEnvelope(envelope('POSITIONS', poses), 'POSITIONS')?.data, poses)
   assert.equal(parseEnvelope(envelope('POSITIONS', { players: [{ ...poses.players[0], dir: 'UNKNOWN' }] }), 'POSITIONS'), null)
   assert.equal(parseEnvelope(envelope('ENTERED', { spaceKey: 'plaza', mapCode: PLAZA_MAP, spawn: { x: null, y: 480 } }), 'ENTERED'), null)
-  assert.ok(canStand(640, 480))
+  assert.ok(canStand(640, 480, LEGACY_PLAZA_GEOMETRY))
 })
 
 test('STOMP authenticates, enters after personal subscriptions, restores a snapshot and stops on replacement', async (t) => {
