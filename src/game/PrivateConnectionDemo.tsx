@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
+import { safetyLog } from './safetyEvents'
 import { useScreenFocus } from '../ui/useScreenFocus'
 import {
   advanceConnection, CONNECTION_TIMINGS, normalizeHandle, startConnection,
@@ -7,7 +8,7 @@ import {
 import './privateConnection.css'
 
 type Character = { nickname: string; avatar: string }
-type Props = { seats: readonly { own: boolean; guest?: Character }[]; startedAt: number; quick: boolean; onExit: () => void; onPairSpace: (active: boolean) => void }
+type Props = { seats: readonly { own: boolean; guest?: Character }[]; startedAt: number; quick: boolean; interrupted: boolean; onExit: () => void; onPairSpace: (active: boolean) => void }
 
 const SCENARIOS = [
   ['mutual', '상호 선택과 공개 동의'],
@@ -33,7 +34,7 @@ function remaining(state: Extract<ConnectionState, { now: number }>) {
   return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0')
 }
 
-export function PrivateConnectionDemo({ seats, startedAt, quick, onExit, onPairSpace }: Props) {
+export function PrivateConnectionDemo({ seats, startedAt, quick, interrupted, onExit, onPairSpace }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const [target, setTarget] = useState<number | null>()
   const [confirming, setConfirming] = useState(false)
@@ -57,9 +58,14 @@ export function PrivateConnectionDemo({ seats, startedAt, quick, onExit, onPairS
 
   useEffect(() => {
     if (!timed) return
-    const interval = window.setInterval(() => dispatch({ type: 'tick', now: performance.now() }), 125)
+    const interval = window.setInterval(() => dispatch({ type: 'tick', now: performance.now(), interrupted }), 125)
     return () => window.clearInterval(interval)
-  }, [timed])
+  }, [interrupted, timed])
+
+  useEffect(() => {
+    if (state.phase === 'ballotSent') safetyLog.record('ballot_submitted_demo')
+    if (state.phase === 'consentSent') safetyLog.record('consent_submitted_demo')
+  }, [state.phase])
 
   useEffect(() => () => onPairSpace(false), [onPairSpace])
 

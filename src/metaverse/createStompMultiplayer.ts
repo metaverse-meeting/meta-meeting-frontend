@@ -43,8 +43,8 @@ export function createStompMultiplayer(options: Options, client: StompClient = n
   let joinTimeout: ReturnType<typeof setTimeout> | undefined
   let authRetry: ReturnType<typeof setTimeout> | undefined
 
-  function report(status: ConnectionInfo['status'], message?: string) {
-    options.onConnection({ status, count: world.self ? world.peers.size + 1 : 0, message })
+  function report(status: ConnectionInfo['status'], message?: string, action?: ConnectionInfo['action']) {
+    options.onConnection({ status, count: world.self ? world.peers.size + 1 : 0, message, action })
   }
 
   function clearWorld() {
@@ -55,12 +55,12 @@ export function createStompMultiplayer(options: Options, client: StompClient = n
     lastPublished = ''
   }
 
-  function stop(message: string) {
-    stopped = true
+  function stop(message: string, action?: ConnectionInfo['action']) {
+    stopped = action !== 'retry'
     desired = false
     generation++
     clearWorld()
-    report('disconnected', message)
+    report('disconnected', message, action)
     void client.deactivate()
   }
 
@@ -80,7 +80,7 @@ export function createStompMultiplayer(options: Options, client: StompClient = n
     identity = null
     report('connecting')
     if (!token) {
-      stop('온보딩을 완료한 계정의 Access Token이 필요합니다.')
+      stop('온보딩을 완료한 계정의 Access Token이 필요합니다.', 'check-token')
       return
     }
     try {
@@ -92,10 +92,15 @@ export function createStompMultiplayer(options: Options, client: StompClient = n
         retryProfile(attempt)
         return
       }
+      if (attempt !== generation) return
+      if (response.status === 401 || response.status === 403) {
+        stop(response.status === 401 ? '인증이 만료됐거나 유효하지 않습니다. 토큰을 확인해 주세요.' : '광장 접근 권한을 확인해 주세요.', 'check-token')
+        return
+      }
       const profile = response.ok ? readIdentity(await response.json()) : null
       if (attempt !== generation) return
       if (!profile) {
-        stop('계정 정보나 온보딩 상태를 확인할 수 없습니다. Access Token을 확인해 주세요.')
+        stop('계정 정보나 온보딩 상태를 확인할 수 없습니다. Access Token을 확인해 주세요.', 'check-token')
         return
       }
       identity = profile
@@ -116,11 +121,15 @@ export function createStompMultiplayer(options: Options, client: StompClient = n
       })
     subscribe(DESTINATION.session, (body) => {
       const event = parseEnvelope(body, 'SESSION_REPLACED')
-      if (event) stop(event.data.reason)
+      if (event) stop('다른 탭에서 접속해 현재 세션이 종료됐습니다.', 'session-replaced')
     })
     subscribe(DESTINATION.errors, (body) => {
       const event = parseEnvelope(body, 'ERROR')
-      if (event) report(world.self ? 'connected' : 'connecting', event.data.message)
+      if (!event) return
+      const message = event.data.code === 'CHAT_RATE_LIMITED' ? '채팅 전송 횟수가 제한됐습니다.' :
+        event.data.code === 'MOVE_RATE_LIMITED' ? '이동 전송 횟수가 제한됐습니다.' :
+          '요청을 처리할 수 없습니다. 연결 상태와 접근 권한을 확인해 주세요.'
+      report(world.self ? 'connected' : 'connecting', message)
     })
     subscribe(DESTINATION.space, (body) => {
       const entered = parseEnvelope(body, 'ENTERED')?.data
@@ -185,15 +194,15 @@ export function createStompMultiplayer(options: Options, client: StompClient = n
         })
       })
     })
-    joinTimeout = setTimeout(() => stop('광장 입장 또는 사용자 목록 응답을 받지 못했습니다.'), 8000)
+    joinTimeout = setTimeout(() => stop('광장 입장 또는 사용자 목록 응답을 받지 못했습니다.', 'retry'), 8000)
     client.publish({ destination: DESTINATION.enter, body: '{}' })
   }
 
-  client.onStompError = () => stop('STOMP 연결이 거부되었습니다. 인증과 구독 권한을 확인해 주세요.')
+  client.onStompError = () => stop('STOMP 연결이 거부되었습니다. 인증과 구독 권한을 확인해 주세요.', 'check-token')
   client.onWebSocketClose = () => {
     generation++
     clearWorld()
-    if (desired) report('disconnected', '실시간 연결을 다시 시도합니다.')
+    if (desired) report('disconnected', '실시간 연결을 다시 시도합니다.', 'retry')
   }
 
   const timer = setInterval(() => {
