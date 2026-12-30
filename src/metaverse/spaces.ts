@@ -1,5 +1,5 @@
 import {
-  COURTYARD, LEGACY_PLAZA_GEOMETRY, PLAZA_GEOMETRY, START_POSITIONS, WALKWAYS,
+  COURTYARD, LEGACY_PLAZA_GEOMETRY, LEGACY_PLAZA_SPAWN, PLAZA_GEOMETRY, START_POSITIONS, WALKWAYS,
   type MapGeometry, type Position, type Rect,
 } from './plazaMap.ts'
 
@@ -54,7 +54,7 @@ export const SPACES: Record<SpaceKey, Space> = {
     name: '공동 광장', ...PLAZA_GEOMETRY, spawn: START_POSITIONS[0],
     walkways: [], courtyard: COURTYARD,
     interactions: CAMPUSES.map(({ key, name, color, portal }) => ({
-      kind: 'portal', id: key, destination: key, name, color, ...portal, range: 42,
+      kind: 'portal', id: key, destination: key, name, color, ...portal, range: 70,
     })),
   },
 }
@@ -83,7 +83,7 @@ export function getDesignCampus(key: Exclude<SpaceKey, 'plaza'>): Space {
   }
 }
 
-export const LEGACY_PLAZA: Space = { ...SPACES.plaza, ...LEGACY_PLAZA_GEOMETRY, walkways: WALKWAYS, interactions: [] }
+export const LEGACY_PLAZA: Space = { ...SPACES.plaza, ...LEGACY_PLAZA_GEOMETRY, spawn: LEGACY_PLAZA_SPAWN, walkways: WALKWAYS, interactions: [] }
 
 // 범위 안에서 가장 가까운 상호작용 대상
 export function findInteraction(targets: readonly Interaction[], position: Position) {
