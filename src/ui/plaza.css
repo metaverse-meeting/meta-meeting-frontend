@@ -1,3 +1,19 @@
+@font-face {
+  font-family: 'Pretendard Variable';
+  src: url('../assets/fonts/PretendardVariable.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 45 920;
+  font-display: swap;
+}
+
+.metaverse {
+  --ui-font: 'Pretendard Variable', Pretendard, system-ui, sans-serif;
+  --hud-inset: clamp(10px, 2vw, 28px);
+  --chat-width: clamp(232px, 31vw, 284px);
+  font-family: var(--ui-font);
+}
+.metaverse .hud-top { top: clamp(10px, 1.7vw, 24px); }
+
 /* Figma 픽셀 면과 광장 오버레이 */
 .metaverse .map-panel,
 .ui-modal.map-places-modal {
@@ -23,22 +39,40 @@
 .plaza-hud-left {
   display: grid;
   justify-items: start;
-  gap: 12px;
+  gap: clamp(10px, 1.4vw, 20px);
   min-width: 0;
 }
-.metaverse .plaza-info { position: relative; padding: 10px 12px; box-shadow: none; }
+.metaverse .plaza-info {
+  position: relative;
+  box-sizing: border-box;
+  width: min(224px, 48vw);
+  padding: 10px 12px;
+}
+.metaverse .plaza-info h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 20px;
+  line-height: 1.4;
+}
+.plaza-info h1 img { flex: none; }
+.metaverse .plaza-info .plaza-map-error { color: var(--ui-error-ink); margin-top: 4px; padding: 6px; }
 .metaverse .plaza-info p { color: var(--ui-muted); }
 .metaverse .plaza-quota {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  box-sizing: border-box;
+  gap: 4px;
   margin-top: 4px;
   padding: 4px 8px;
   color: var(--ui-ink);
   background: var(--ui-card);
 }
-.plaza-quota strong { color: var(--ui-ink); }
+.plaza-quota-hearts { display: flex; gap: 4px; }
+.plaza-quota-hearts .quota-used { filter: grayscale(1); opacity: 0.4; }
 
 .metaverse .place-menu button:first-child, .chat-heading h2 {
   display: inline-flex;
@@ -53,7 +87,9 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.chat-toggle, .chat-send { display: grid; place-items: center; }
+.chat-toggle, .chat-send, .chat-reply-close { display: grid; place-items: center; }
+.metaverse .chat-toggle { background: transparent; }
+.metaverse .chat-heading h2 { font-size: 18px; }
 .chat-toggle[aria-expanded='false'] img { transform: rotate(180deg); }
 .chat-send:disabled img { opacity: 0.45; }
 
@@ -92,7 +128,7 @@
 .metaverse .chat-panel {
   position: relative;
   width: min(var(--chat-width), calc(100vw - 2 * var(--hud-inset)));
-  padding: 8px 12px;
+  padding: 10px 12px;
   --ui-button-padding: 8px;
 }
 .chat-panel .chat-content:not([hidden]) {
@@ -135,6 +171,7 @@
   top: var(--hud-inset);
   right: auto;
   left: var(--hud-inset);
+  width: min(380px, calc(100vw - 2 * var(--hud-inset)));
   max-height: calc(100dvh - 2 * var(--hud-inset));
 }
 .whisper-panel .whisper-log { max-height: min(32dvh, 250px); justify-items: start; }
@@ -147,6 +184,7 @@
 
 @media (any-pointer: coarse) and (orientation: landscape) {
   .metaverse .chat-panel { width: min(232px, 42vw); }
+  .metaverse .plaza-info h1 { font-size: 16px; }
   .metaverse .whisper-panel[data-phase='active'] { max-width: 55vw; }
   .metaverse .place-menu button { min-height: 40px; }
 }

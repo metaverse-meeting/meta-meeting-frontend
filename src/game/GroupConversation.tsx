@@ -1,4 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
+import microphoneIcon from '../assets/plaza/microphone.svg'
+import mutedIcon from '../assets/plaza/microphone-muted.svg'
+import reportIcon from '../assets/plaza/report.svg'
 import { AVATAR_ART } from '../assets/designAssets'
 import { SafetyNotice } from '../ui/SafetyNotice'
 import { safetyLog } from './safetyEvents'
@@ -39,7 +42,8 @@ function MicControls({ voice, onToggle }: { voice: VoiceStatus; onToggle: () => 
   return (
     <div className="group-mic ui-actions">
       <span className="ui-muted" role="status">{VOICE_LABEL[voice.connection]} · 마이크 {voice.muted ? '음소거' : '켜기'} 시연</span>
-      <button type="button" className="ui-button" aria-pressed={!voice.muted} onClick={onToggle}>
+      <button type="button" className="ui-button group-tool-button" aria-pressed={!voice.muted} onClick={onToggle}>
+        <img src={voice.muted ? mutedIcon : microphoneIcon} width={24} height={24} alt="" />
         {voice.muted ? '마이크 켜기 시연' : '마이크 끄기 시연'}
       </button>
     </div>
@@ -59,6 +63,8 @@ export function GroupConversation({ seats, campusBackdrop, startedAt, setIndex, 
   const root = useRef<HTMLDivElement>(null)
   const exitHeading = useRef<HTMLHeadingElement>(null)
   const finished = state.phase === 'finished'
+  const campusPreview = Boolean(campusBackdrop && !interrupted && !exitRequested && !showSupport &&
+    (state.phase === 'intro' || state.phase === 'select'))
   const question = GROUP_QUESTION_SETS[setIndex % GROUP_QUESTION_SETS.length][state.question]
   useScreenFocus(root, exitRequested ? 'exit' : interrupted ? 'interrupted' : state.phase + ':' + state.round)
 
@@ -73,7 +79,7 @@ export function GroupConversation({ seats, campusBackdrop, startedAt, setIndex, 
   }, [exitRequested])
 
   return (
-    <div className="group-session ui-stack" ref={root}>
+    <div className={'group-session ui-stack' + (campusPreview ? ' group-session-preview' : '')} ref={root}>
       {interrupted && <section className="ui-status ui-stack">
         <h3 data-screen-title tabIndex={-1}>가상 상대 연결 끊김</h3>
         <p>현재 단계와 마감 시각을 유지합니다. 복구하면 진행 중인 단계가 표시됩니다.</p>
@@ -138,15 +144,17 @@ export function GroupConversation({ seats, campusBackdrop, startedAt, setIndex, 
         )}
       </div>}
       </div>
+      <div className="group-session-tools">
       {!interrupted && <MicControls voice={voice} onToggle={() => {
         safetyLog.record(voice.muted ? 'mic_unmuted_demo' : 'mic_muted_demo')
         setVoice({ ...voice, muted: !voice.muted })
       }} />}
       <div className="ui-actions">
-        <button type="button" className="ui-button" aria-expanded={showSupport} onClick={() => setShowSupport(!showSupport)}>신고·문의</button>
+        <button type="button" className="ui-button group-tool-button" aria-expanded={showSupport} onClick={() => setShowSupport(!showSupport)}><img src={reportIcon} width={24} height={24} alt="" />신고·문의</button>
         <button type="button" className="ui-button" onClick={onAskExit}>{finished ? '만남 나가기' : '그룹 나가기'}</button>
         {onCancelDemo && !interrupted && <button type="button" className="ui-button" onClick={() => setInterrupted(true)}>가상 연결 끊김</button>}
         {onCancelDemo && interrupted && <button type="button" className="ui-button" onClick={onCancelDemo}>가상 세션 취소</button>}
+      </div>
       </div>
       {showSupport && <SafetyNotice />}
       {exitRequested && <section className="ui-card ui-stack group-exit-card" aria-labelledby="group-exit-title">

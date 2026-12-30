@@ -12,6 +12,7 @@ import type { ChatMessage, Facing, Player, Position } from './prototypeProtocol'
 const LOCAL_WORLD: World = { self: null, peers: new Map() }
 type Interactions = {
   onTarget(target?: Interaction): void
+  onPlazaArtUnavailable(): void
   onInteract(target: Interaction): void
   onNearbyPeer(peer?: WhisperPeer): void
   onSelectPeer(peer: WhisperPeer): void
@@ -122,6 +123,7 @@ class MetaverseScene extends Phaser.Scene {
     if (this.spaceKey === 'plaza') {
       if (!this.interactions) return renderSpace(this, this.space, 'legacy')
       const artwork = this.textures.exists('final-plaza') ? 'final-plaza' : undefined
+      if (!artwork) this.interactions.onPlazaArtUnavailable()
       return renderSpace(this, this.space, 'plaza', artwork)
     }
     return renderSpace(this, this.space, 'campus', this.scenicCampus ? 'campus-art-' + this.spaceKey : undefined)
