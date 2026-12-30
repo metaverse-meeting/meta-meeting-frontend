@@ -100,11 +100,11 @@ export function PrivateConnectionDemo({ seats, campusBackdrop, startedAt, quick,
         </label>
         <fieldset className="connection-ballot ui-stack">
           <legend>호감 선택</legend>
-          {candidates.map(({ id, nickname, avatar }) => <label key={id} className="ui-card">
+          {candidates.map(({ id, nickname, avatar }) => <label key={id} className="ui-option ui-choice">
             <input type="radio" name="private-ballot" checked={target === id} onChange={() => setTarget(id)} />
             <span aria-hidden="true"> {avatar}</span> {nickname}
           </label>)}
-          <label className="ui-card"><input type="radio" name="private-ballot" checked={target === null} onChange={() => setTarget(null)} /> 선택 없음</label>
+          <label className="ui-option ui-choice"><input type="radio" name="private-ballot" checked={target === null} onChange={() => setTarget(null)} /> 선택 없음</label>
         </fieldset>
         <div className="ui-actions"><button type="button" className="ui-button ui-primary" disabled={target === undefined}
           onClick={() => setConfirming(true)}>제출 확인</button></div>
@@ -139,10 +139,12 @@ export function PrivateConnectionDemo({ seats, campusBackdrop, startedAt, quick,
         <p>두 사람이 동의하면 연락처를 서로에게만 표시합니다.</p>
         <label className="connection-handle">시연용 인스타그램 ID
           <input className="ui-input" type="text" inputMode="text" autoComplete="off" autoCapitalize="none" maxLength={31}
-            value={handle} onChange={(event) => setHandle(event.target.value)} />
+            value={handle} aria-invalid={Boolean(handle && !normalizeHandle(handle))}
+            aria-describedby={handle && !normalizeHandle(handle) ? 'connection-handle-error' : undefined}
+            onChange={(event) => setHandle(event.target.value)} />
         </label>
-        {handle && !normalizeHandle(handle) && <p className="ui-status ui-warning">영문·숫자·마침표·밑줄을 1~30자 입력해 주세요.</p>}
-        <label><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> 상호 동의 시 내 시연용 ID 공개에 동의합니다.</label>
+        {handle && !normalizeHandle(handle) && <p id="connection-handle-error" className="ui-status ui-error">영문·숫자·마침표·밑줄을 1~30자 입력해 주세요.</p>}
+        <label className="ui-option"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> 상호 동의 시 내 시연용 ID 공개에 동의합니다.</label>
         <div className="ui-actions">
           <button type="button" className="ui-button" onClick={() => {
             setHandle('')

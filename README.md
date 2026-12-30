@@ -71,6 +71,20 @@ Spring 검증 시 팀에서 제공한 환경과 온보딩 완료 테스트 계�
 
 [인천대학교 실행 화면](docs/design-campus.png)
 
+## 공통 UI 사용법
+
+`src/ui/ui.css`의 색상·텍스트·간격·모서리 토큰과 기존 `Modal` 컴포넌트를 온보딩 화면에서 재사용합니다. 단독 화면에서도 이 CSS를 불러오면 같은 스타일을 사용할 수 있습니다. [기본 디자인 토큰](https://www.figma.com/design/mvs4LAwmbECkTCT6nXnCin/?node-id=2021-60686) · [공통 컴포넌트](https://www.figma.com/design/mvs4LAwmbECkTCT6nXnCin/?node-id=2017-41743)
+
+| 요소 | 사용법 |
+| --- | --- |
+| 버튼 | `ui-button`에 주요 동작은 `ui-primary`, 민트 강조는 `ui-accent`를 추가합니다. 비활성에는 `disabled`, 토글에는 `aria-pressed`를 사용합니다. |
+| 입력 | 레이블과 `ui-input`을 사용합니다. 오류는 `aria-invalid="true"`를 설정하고 `aria-describedby`로 오류 문구를 연결합니다. |
+| 선택 | 선택 버튼은 `ui-button ui-choice`, 라디오는 `ui-option ui-choice` 레이블 안에 둡니다. 체크박스는 `ui-option`으로 감싸고 네이티브 입력을 사용합니다. |
+| 카드·안내 | `ui-card`, `ui-status`를 사용합니다. `ui-error` 또는 `ui-success`와 함께 상태 문구도 표시합니다. |
+| 모달 | 기존 `Modal`과 `ui-stack`, `ui-actions`를 사용합니다. 모달의 제목 포커스와 내부 스크롤은 기존 동작을 따릅니다. |
+
+Pretendard가 설치된 환경에서 해당 글꼴을 사용하며, 그 외에는 시스템 글꼴을 사용합니다. Figma에서 별도 정의가 확인되지 않은 경고 배경과 모달 뒤 배경은 기존 값을 유지합니다.
+
 ## 팀 협업
 
 - GitHub Issue에 작업 범위·완료 기준·선행 작업을 기록한다. 최신 `main`을 기준으로 `feat/기능명`, `fix/문제명`, `refactor/개선명`, `docs/문서명`처럼 영문 소문자와 하이픈으로 브랜치를 만든다.

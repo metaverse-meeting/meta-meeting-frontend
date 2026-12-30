@@ -46,7 +46,7 @@ export function GroupLobby({ lobby, remaining, notice, onJoin, onCancel, onCance
           <fieldset className="lobby-seat-choice">
             <legend>시연 좌석 유형</legend>
             {(['women', 'men'] as const).map((type) => (
-              <label key={type}>
+              <label key={type} className="ui-option ui-choice">
                 <input type="radio" name="demo-seat" checked={seat === type} onChange={() => setSeat(type)} /> {SEAT_LABEL[type]}
               </label>
             ))}

@@ -18,7 +18,7 @@ body,
 }
 
 body {
-  font-family: system-ui, sans-serif;
+  font-family: var(--ui-font);
   background: #a8cb77;
 }
 
@@ -233,19 +233,14 @@ body {
 .chat-form { margin-top: var(--ui-gap-sm); }
 
 .chat-panel {
-  --ui-surface: #263b33;
-  --ui-ink: var(--hud-ink);
-  --ui-border: #9fb4a7;
-  --ui-accent: #d3eadb;
-  --ui-accent-ink: #203a30;
-  --ui-focus: #c4e0ff;
+  --ui-control-height: 36px;
+  --ui-control-radius: var(--ui-radius-sm);
+  --ui-control-text: var(--ui-text-sm);
+  --ui-button-padding: 14px;
+  --ui-input-padding: 14px;
 }
 
-.chat-panel .ui-button, .chat-panel .ui-input {
-  min-height: 34px;
-  padding: 4px 7px;
-  font-size: var(--ui-text-sm);
-}
+.chat-form .ui-input { font-size: 1rem; }
 
 .chat-entry-actions, .chat-reply-draft {
   display: flex;
