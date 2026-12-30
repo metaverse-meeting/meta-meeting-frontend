@@ -11,6 +11,8 @@ import { ChatPanel } from './chat/ChatPanel'
 import { WhisperPanel } from './chat/WhisperPanel'
 import './ui/plaza.css'
 import placesIcon from './assets/plaza/places.svg'
+import locationIcon from './assets/plaza/location.svg'
+import quotaHeart from './assets/plaza/quota-heart.svg'
 import { EMPTY_WHISPER, updateWhisper, type WhisperPeer } from './chat/whisperDemo'
 import { createMetaverseGame } from './metaverse/createMetaverseGame'
 import { createMultiplayer, type ChatEntry, type ConnectionInfo, type Multiplayer } from './metaverse/createMultiplayer'
@@ -44,6 +46,7 @@ function App() {
   const [space, setSpace] = useState<SpaceKey>('plaza')
   const [target, setTarget] = useState<Interaction>()
   const [dialog, setDialog] = useState<AppDialog>()
+  const [plazaArtUnavailable, setPlazaArtUnavailable] = useState(false)
   const [position, setPosition] = useState<Position | null>(null)
   const [connection, setConnection] = useState<ConnectionInfo>({ status: 'connecting', count: 0 })
   const [chat, setChat] = useState<ChatEntry[]>([])
@@ -173,6 +176,7 @@ function App() {
         if (SHOW_COORDINATES && !disposed) setPosition(nextPosition)
       }, multiplayer.current, USE_STOMP ? undefined : {
         onTarget: setTarget,
+        onPlazaArtUnavailable: () => { if (!disposed) setPlazaArtUnavailable(true) },
         onNearbyPeer: setNearbyPeer,
         onSelectPeer: (peer) => {
           setSelectedPeer(peer)
@@ -251,16 +255,22 @@ function App() {
       <div className="hud-top">
         <div className="plaza-hud-left">
           <header className="plaza-info map-panel">
-            <h1>{SPACES[space].name}</h1>
+            <h1><img src={locationIcon} width={28} height={28} alt="" />{SPACES[space].name}</h1>
             {space === 'plaza' ? (
               <>
                 <p role="status">서버 {STATUS_LABEL[connection.status]} · 접속 인원 {connection.count}명</p>
+                {plazaArtUnavailable && <p className="ui-status ui-error plaza-map-error" role="alert">광장 배경을 불러오지 못했습니다. 이동과 채팅은 계속 사용할 수 있습니다.</p>}
                 {connection.message && <p role="alert">{connection.message}</p>}
                 {connection.action === 'retry' && <button type="button" className="connection-retry ui-button" onClick={() => multiplayer.current?.reconnect()}>다시 연결</button>}
               </>
             ) : <p role="status">{CAMPUSES_BY_KEY[space].place} · {campusLobby && AVAILABILITY_LABEL[campusLobby.status]} (데모)</p>}
             {!USE_STOMP && <p className="plaza-quota">
-              <span>남은 그룹 참여</span> <strong>{lobby.remaining}회</strong> <small>데모</small>
+              <span>남은 그룹 대화 <small>데모</small></span>
+              <span className="plaza-quota-hearts" role="img" aria-label={`남은 그룹 참여 ${lobby.remaining}회`}>
+                {Array.from({ length: INITIAL_LOBBY.remaining }, (_, index) => (
+                  <img key={index} src={quotaHeart} width={20} height={20} alt="" className={index < lobby.remaining ? undefined : 'quota-used'} />
+                ))}
+              </span>
             </p>}
             {SHOW_COORDINATES && position && <p>좌표 X {position.x}, Y {position.y}</p>}
           </header>

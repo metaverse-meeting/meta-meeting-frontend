@@ -1,6 +1,7 @@
 import chatIcon from '../assets/plaza/chat.svg'
 import collapseIcon from '../assets/plaza/collapse.svg'
 import sendIcon from '../assets/plaza/send.svg'
+import replyClose from '../assets/plaza/reply-close.svg'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { ChatEntry } from '../metaverse/createMultiplayer'
 import { CHAT_MAX_LENGTH, readChatText, type ChatResult } from '../metaverse/prototypeProtocol'
@@ -166,10 +167,10 @@ export function ChatPanel({ covered, connected, entries, demoReplies, onReport, 
         </div>
         {replyTarget && <div className="chat-reply-draft">
           <span>{replyTarget.nickname}에게 로컬 답글 · {replyTarget.text}</span>
-          <button className="ui-button" type="button" onClick={() => {
+          <button className="ui-button chat-reply-close" type="button" onClick={() => {
             setReplyTarget(undefined)
             input.current?.focus({ preventScroll: true })
-          }}>답글 취소</button>
+          }}><img src={replyClose} width={20} height={20} alt="" /><span className="map-control-label">답글 취소</span></button>
         </div>}
         <form
           className="chat-form ui-form-row"
