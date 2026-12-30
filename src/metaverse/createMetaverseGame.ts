@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import plazaArt from '../assets/plaza/final-map.png'
 import { WORLD_AVATAR_ART, CAMPUS_ART, getDemoAvatarId } from '../assets/designAssets'
 import type { Multiplayer, World } from './createMultiplayer'
 import { placeLabel } from './labelPlacement'
@@ -75,13 +76,14 @@ class MetaverseScene extends Phaser.Scene {
 
   // 캠퍼스 및 정적 아바타 텍스처 로드
   preload() {
+    if (this.interactions) this.load.image('final-plaza', plazaArt)
     for (const [key, url] of Object.entries(CAMPUS_ART)) this.load.image('campus-art-' + key, url)
     for (const [key, url] of Object.entries(WORLD_AVATAR_ART)) this.load.image('design-avatar-' + key, url)
   }
 
   create() {
     this.local = this.createAvatar(this.space.spawn)
-    this.mapView = renderSpace(this, this.space, this.interactions ? 'round' : 'legacy')
+    this.mapView = this.renderMap()
     const camera = this.cameras.main
     camera.setBounds(0, 0, this.space.width, this.space.height)
     camera.startFollow(this.local.body, true)
@@ -115,9 +117,26 @@ class MetaverseScene extends Phaser.Scene {
     }
   }
 
+  // 통신 경로와 현재 공간에 맞춘 배경 선택
+  private renderMap() {
+    if (this.spaceKey === 'plaza') {
+      if (!this.interactions) return renderSpace(this, this.space, 'legacy')
+      const artwork = this.textures.exists('final-plaza') ? 'final-plaza' : undefined
+      return renderSpace(this, this.space, 'plaza', artwork)
+    }
+    return renderSpace(this, this.space, 'campus', this.scenicCampus ? 'campus-art-' + this.spaceKey : undefined)
+  }
+
   // 뷰포트 크기와 픽셀 배율에 맞춘 카메라 설정
   private resizeCamera({ width, height }: Phaser.Structs.Size) {
     const map = this.space
+    if (this.interactions && this.spaceKey === 'plaza') {
+      const zoom = Math.max(0.65, width / 1440, height / 810)
+      this.cameras.main.setSize(width, height).setZoom(zoom)
+        .setBounds(0, 0, map.width, map.height).setBackgroundColor('#fff0d8')
+        .startFollow(this.local.body, false, 1, 1, 0, Math.min(200, height / zoom / 4))
+      return
+    }
     if (this.scenicCampus) {
       // 원본 비율의 화면 채움과 캐릭터 기준 월드 경계 추적
       this.cameras.main.setSize(width, height)
@@ -152,7 +171,12 @@ class MetaverseScene extends Phaser.Scene {
       if (target !== this.target) {
         for (const item of this.mapView.labels) {
           const active = item.target === target
-          item.marker.setStrokeStyle(active ? 4 : 3, active ? 0xffedbb : 0x344b45)
+          if (this.spaceKey === 'plaza' && this.textures.exists('final-plaza')) {
+            item.label.setBackgroundColor(active ? '#2a2c31' : '#ffffff')
+              .setColor(active ? '#ffffff' : '#1b1c20')
+          } else {
+            item.marker.setStrokeStyle(active ? 4 : 3, active ? 0xffedbb : 0x344b45)
+          }
         }
         this.target = target
         this.interactions.onTarget(target)
@@ -195,7 +219,7 @@ class MetaverseScene extends Phaser.Scene {
     this.interactions?.onNearbyPeer()
     for (const object of this.mapView.objects) object.destroy()
     const map = this.space
-    this.mapView = renderSpace(this, map, key === 'plaza' ? 'round' : 'campus', this.scenicCampus ? 'campus-art-' + key : undefined)
+    this.mapView = this.renderMap()
     this.local.body.setPosition(map.spawn.x, map.spawn.y)
     this.local.facing = 'down'
     this.cameras.main.setBounds(0, 0, map.width, map.height)
@@ -319,7 +343,8 @@ class MetaverseScene extends Phaser.Scene {
       occupied.push(marker.getBounds(), label.getBounds())
     }
     for (const { body, label } of avatars) {
-      const fontSize = this.scenicCampus ? Math.round(Math.max(25, 12 / this.cameras.main.zoom)) : 12
+      const minimumSize = this.scenicCampus ? 25 : 12
+      const fontSize = this.interactions ? Math.round(Math.max(minimumSize, 12 / this.cameras.main.zoom)) : minimumSize
       if (label.style.fontSize !== fontSize + 'px') label.setFontSize(fontSize)
       label.setVisible(label.text.length > 0)
       if (!label.visible) continue
@@ -343,10 +368,16 @@ class MetaverseScene extends Phaser.Scene {
     return this.interactions && this.textures.exists(key) ? key : avatarTexture(this, color, facing, frame)
   }
 
+  private avatarHeight(key: string) {
+    if (!key.startsWith('design-avatar-')) return 42
+    if (this.scenicCampus) return 100
+    return this.spaceKey === 'plaza' ? 80 : 42
+  }
+
   // 발밑 기준 정적 아바타 크기와 원본 비율 적용
   private sizeAvatar(body: Phaser.GameObjects.Image) {
     const designed = body.texture.key.startsWith('design-avatar-')
-    const height = designed && this.scenicCampus ? 100 : 42
+    const height = this.avatarHeight(body.texture.key)
     body.setOrigin(0.5, designed ? 0.97 : 0.9)
       .setDisplaySize(designed ? height * body.frame.realWidth / body.frame.realHeight : 32, height)
   }
@@ -359,8 +390,7 @@ class MetaverseScene extends Phaser.Scene {
       body.setTexture(key)
       this.sizeAvatar(body)
     }
-    const height = this.scenicCampus && key.startsWith('design-avatar-') ? 100 : 42
-    if (body.displayHeight !== height) this.sizeAvatar(body)
+    if (body.displayHeight !== this.avatarHeight(key)) this.sizeAvatar(body)
     body.setDepth(body.y)
     shadow?.setPosition(body.x, body.y).setDisplaySize(body.displayWidth * 0.74, body.displayWidth * 0.2).setDepth(body.y - 0.5)
     selfMarker?.setPosition(body.x, body.getTopCenter().y - 6).setScale(Math.max(1, body.displayHeight / 64))

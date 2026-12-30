@@ -1,5 +1,4 @@
 import { SPACES, findInteraction, getDesignCampus } from '../src/metaverse/spaces.ts'
-import { PLAZA_PATHS, ROUND_COURT } from '../src/metaverse/roundPlaza.ts'
 import { placeLabel } from '../src/metaverse/labelPlacement.ts'
 import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -13,7 +12,7 @@ import {
   type ChatResult, type ClientEvents, type PlayerPose, type ServerEvents, type SessionInit,
 } from '../src/metaverse/prototypeProtocol.ts'
 import {
-  FOOT_RADIUS, MAX_X, MAX_Y, MIN_X, MIN_Y, OBSTACLES, START_POSITIONS, canStand, moveOnPlaza,
+  FOOT_RADIUS, MAX_X, MIN_X, MIN_Y, OBSTACLES, START_POSITIONS, canStand, moveOnPlaza,
 } from '../src/metaverse/plazaMap.ts'
 
 async function waitFor(check: () => boolean, description: string) {
@@ -64,14 +63,14 @@ test('two sessions exchange final coordinates and resync after leave and server 
   assert.deepEqual(second.getWorld().peers.get(a.id), a)
   assert.deepEqual(first.getWorld().peers.get(b.id), b)
 
-  first.setPosition(MIN_X, MIN_Y)
-  second.setPosition(MAX_X, MAX_Y)
-  first.setPosition(208.25, 102.75, 'left')
-  await waitFor(() => second.getWorld().peers.get(a.id)?.x === 208.25 &&
+  first.setPosition(MIN_X, 936)
+  second.setPosition(MAX_X, 936)
+  first.setPosition(900.25, 936.75, 'left')
+  await waitFor(() => second.getWorld().peers.get(a.id)?.x === 900.25 &&
     first.getWorld().peers.get(b.id)?.x === MAX_X, 'bidirectional final positions')
-  assert.equal(second.getWorld().peers.get(a.id)?.y, 102.75)
+  assert.equal(second.getWorld().peers.get(a.id)?.y, 936.75)
   assert.equal(second.getWorld().peers.get(a.id)?.facing, 'left')
-  assert.equal(first.getWorld().peers.get(b.id)?.y, MAX_Y)
+  assert.equal(first.getWorld().peers.get(b.id)?.y, 936)
 
   second.destroy()
   await waitFor(() => connection.get('first')?.count === 1, 'leave count')
@@ -79,7 +78,7 @@ test('two sessions exchange final coordinates and resync after leave and server 
   const refreshed = client('refreshed')
   await waitFor(() => connection.get('refreshed')?.count === 2, 'refresh snapshot')
   assert.notEqual(refreshed.getWorld().self?.id, b.id)
-  assert.equal(refreshed.getWorld().peers.get(a.id)?.x, 208.25)
+  assert.equal(refreshed.getWorld().peers.get(a.id)?.x, 900.25)
 
   await stopServer(child)
   await waitFor(() => first.getWorld().self === null && refreshed.getWorld().self === null,
@@ -92,8 +91,8 @@ test('two sessions exchange final coordinates and resync after leave and server 
     connection.get('refreshed')?.count === 2, 'automatic reconnection and snapshot')
   assert.notEqual(first.getWorld().self?.id, a.id)
   assert.deepEqual([...first.getWorld().peers.keys()], [refreshed.getWorld().self?.id])
-  refreshed.setPosition(286, 303)
-  await waitFor(() => first.getWorld().peers.get(refreshed.getWorld().self!.id)?.x === 286,
+  refreshed.setPosition(900, 303)
+  await waitFor(() => first.getWorld().peers.get(refreshed.getWorld().self!.id)?.x === 900,
     'movement after reconnect')
 })
 
@@ -170,13 +169,13 @@ test('server validates movement bounds and rate and binds updates to sender', { 
   assert.ok(canStand(init.self.x, init.self.y))
   assert.equal(await send({ x: MIN_X - 1, y: MIN_Y, facing: 'down' }), false)
   await delay(SERVER_MOVE_INTERVAL_MS + 15)
-  assert.equal(await send({ x: 576, y: 370, facing: 'down' }), false)
+  assert.equal(await send({ x: 1408, y: 936, facing: 'down' }), false)
   await delay(SERVER_MOVE_INTERVAL_MS + 15)
   assert.equal(await send({ x: Number.NaN, y: MIN_Y, facing: 'down' }), false)
   await delay(SERVER_MOVE_INTERVAL_MS + 15)
-  const position = { id: observer.getWorld().self!.id, x: MIN_X, y: MIN_Y, facing: 'left' } as const
+  const position = { id: observer.getWorld().self!.id, x: MIN_X, y: 936, facing: 'left' } as const
   const valid = send(position)
-  const burst = send({ x: MAX_X, y: MAX_Y, facing: 'right' })
+  const burst = send({ x: MAX_X, y: 936, facing: 'right' })
   assert.deepEqual(await Promise.all([valid, burst]), [true, false])
   await waitFor(() => observer.getWorld().peers.get(init.self.id)?.x === MIN_X, 'sender moved')
   assert.notEqual(observer.getWorld().self?.x, MIN_X)
@@ -228,21 +227,27 @@ test('designed campus spawns and interaction points stay on the Figma walkway', 
   }
 })
 
-test('seven paths connect the round court to walkable portals', () => {
-  assert.equal(PLAZA_PATHS.length, 7)
-  for (const [portal, ...points] of PLAZA_PATHS) {
-    assert.ok(SPACES.plaza.interactions.some(({ x, y }) => x === portal.x && y === portal.y))
-    let start = portal
-    for (const end of points) {
-      for (let sample = 0; sample <= 20; sample++) {
-        const ratio = sample / 20
-        assert.ok(canStand(start.x + (end.x - start.x) * ratio, start.y + (end.y - start.y) * ratio))
-      }
-      start = end
+test('the plaza spawn reaches all seven portals without crossing scenery', () => {
+  const start = START_POSITIONS[0]
+  const queue = [start]
+  const visited = new Set([start.x + ':' + start.y])
+  const reached = new Set<string>()
+  const step = 16
+  for (let i = 0; i < queue.length && reached.size < 7; i++) {
+    const p = queue[i]
+    const target = findInteraction(SPACES.plaza.interactions, p)
+    if (target) reached.add(target.id)
+    for (const [dx, dy] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
+      const x = p.x + dx
+      const y = p.y + dy
+      const key = x + ':' + y
+      if (visited.has(key)) continue
+      visited.add(key)
+      const end = moveOnPlaza(p, dx, dy)
+      if (end.x === x && end.y === y) queue.push({ x, y })
     }
-    const { x, y, radiusX, radiusY } = ROUND_COURT
-    assert.ok(((start.x - x) / radiusX) ** 2 + ((start.y - y) / radiusY) ** 2 < 1)
   }
+  assert.deepEqual([...reached].sort(), SPACES.plaza.interactions.map(({ id }) => id).sort())
 })
 
 test('plaza spawn points, obstacle footprints and axis sliding use shared geometry', () => {
@@ -250,13 +255,11 @@ test('plaza spawn points, obstacle footprints and axis sliding use shared geomet
   for (const { x, y, width, height } of OBSTACLES) {
     assert.equal(canStand(x + width / 2, y + height / 2), false)
   }
-  for (const kind of ['house', 'tree', 'fountain', 'bench'] as const) {
-    const obstacle = OBSTACLES.find((entry) => entry.kind === kind)!
-    const x = obstacle.x + obstacle.width / 2
-    const edge = obstacle.y + obstacle.height + FOOT_RADIUS
-    assert.deepEqual(moveOnPlaza({ x, y: edge + 8 }, 0, -20), { x, y: edge })
-  }
-  assert.deepEqual(moveOnPlaza({ x: 576, y: 466 }, 0, -200), { x: 576, y: 418 })
-  assert.deepEqual(moveOnPlaza({ x: 576, y: 416 }, 20, -20), { x: 596, y: 416 })
-  assert.deepEqual(moveOnPlaza({ x: 20, y: 20 }, -100, -100), { x: MIN_X, y: MIN_Y })
+  assert.equal(canStand(1408, 936), false, 'fountain pool')
+  assert.deepEqual(moveOnPlaza({ x: 1408, y: 1136 }, 0, -52), { x: 1408, y: 1108 })
+  assert.deepEqual(moveOnPlaza({ x: 922, y: 20 }, 0, -100), { x: 922, y: MIN_Y })
+  assert.deepEqual(moveOnPlaza({ x: 20, y: 936 }, -100, 0), { x: MIN_X, y: 936 })
+  const slide = moveOnPlaza({ x: 850, y: 350 }, -100, 48)
+  assert.ok(slide.x >= 829)
+  assert.ok(Math.abs(slide.y - 398) < 1e-6)
 })

@@ -1,6 +1,5 @@
 import Phaser from 'phaser'
 import type { Interaction, Space } from './spaces'
-import { PLAZA_PATHS, ROUND_COURT } from './roundPlaza'
 import type { Facing } from './prototypeProtocol'
 
 const PIXEL = 2
@@ -17,11 +16,11 @@ function canvasBrush(scene: Phaser.Scene, key: string, width: number, height: nu
   return { ctx, paint, finish: () => texture.refresh() }
 }
 
-function drawGround(scene: Phaser.Scene, space: Space, ground: 'round' | 'legacy' | 'campus') {
+function drawGround(scene: Phaser.Scene, space: Space, ground: 'plaza' | 'legacy' | 'campus') {
   const { width, height, walkways, courtyard } = space
   const key = ground + '-ground'
   if (scene.textures.exists(key)) return scene.add.image(0, 0, key).setOrigin(0).setScale(PIXEL).setDepth(-1)
-  const { ctx, paint: p, finish } = canvasBrush(scene, key, width, height)
+  const { paint: p, finish } = canvasBrush(scene, key, width, height)
   p(0, 0, width, height, '#a8cb77')
   for (let y = 0; y < height; y += 16) {
     for (let x = 0; x < width; x += 16) {
@@ -36,14 +35,6 @@ function drawGround(scene: Phaser.Scene, space: Space, ground: 'round' | 'legacy
         p(x + 6, y + 6, 6, 4, hash % 2 ? '#f6db84' : '#f0a696')
       }
     }
-  }
-  if (ground === 'round') {
-    ctx.save()
-    ctx.scale(1 / PIXEL, 1 / PIXEL)
-    drawRoundCourt(ctx)
-    ctx.restore()
-    finish()
-    return scene.add.image(0, 0, key).setOrigin(0).setScale(PIXEL).setDepth(-1)
   }
   for (const { x, y, width, height } of walkways) {
     p(x - 4, y - 4, width + 8, height + 8, '#c0a579')
@@ -72,30 +63,6 @@ function drawGround(scene: Phaser.Scene, space: Space, ground: 'round' | 'legacy
   }
   finish()
   return scene.add.image(0, 0, key).setOrigin(0).setScale(PIXEL).setDepth(-1)
-}
-
-// 원형 광장과 갈래길 배치
-function drawRoundCourt(ctx: CanvasRenderingContext2D) {
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  for (const [width, color] of [[54, '#b49a70'], [44, '#e8cf99']] as const) {
-    ctx.lineWidth = width
-    ctx.strokeStyle = color
-    for (const [start, ...segments] of PLAZA_PATHS) {
-      ctx.beginPath()
-      ctx.moveTo(start.x, start.y)
-      for (const point of segments) ctx.lineTo(point.x, point.y)
-      ctx.stroke()
-    }
-  }
-
-  const { x, y, radiusX, radiusY } = ROUND_COURT
-  for (const [inset, color] of [[0, '#ad946f'], [5, '#f4e1bd'], [14, '#e8d4b1']] as const) {
-    ctx.beginPath()
-    ctx.ellipse(x, y, radiusX - inset, radiusY - inset, 0, 0, Math.PI * 2)
-    ctx.fillStyle = color
-    ctx.fill()
-  }
 }
 
 function house(p: Brush, color: string) {
@@ -184,11 +151,13 @@ function bench(p: Brush) {
 }
 
 // 광장 지면 및 장애물 텍스처 배치
-export function renderSpace(scene: Phaser.Scene, space: Space, ground: 'round' | 'legacy' | 'campus', artwork?: string) {
+export function renderSpace(scene: Phaser.Scene, space: Space, ground: 'plaza' | 'legacy' | 'campus', artwork?: string) {
   const objects: Phaser.GameObjects.GameObject[] = [artwork
     ? scene.add.image(0, 0, artwork).setOrigin(0).setDepth(-1)
-    : drawGround(scene, space, ground)]
-  for (const obstacle of artwork ? [] : space.obstacles) {
+    : ground === 'plaza'
+      ? scene.add.rectangle(0, 0, space.width, space.height, 0xfff0d8).setOrigin(0).setDepth(-1)
+      : drawGround(scene, space, ground)]
+  for (const obstacle of artwork || ground === 'plaza' ? [] : space.obstacles) {
     const { kind, x, y, width, height } = obstacle
     const key = `plaza-${kind}-${obstacle.color ?? ''}`
     if (!scene.textures.exists(key)) {
@@ -211,15 +180,16 @@ export function renderSpace(scene: Phaser.Scene, space: Space, ground: 'round' |
     const color = Phaser.Display.Color.HexStringToColor(target.color).color
     const x = target.x
     const y = target.y
-    const marker = scene.add.rectangle(x, y, artwork ? 24 : 34, artwork ? 8 : 22, color)
-      .setStrokeStyle(3, 0x344b45).setDepth(artwork ? 0 : y)
+    const plaza = ground === 'plaza'
+    const marker = scene.add.rectangle(x, y, plaza ? 108 : artwork ? 24 : 34, plaza ? 100 : artwork ? 8 : 22, color, plaza && artwork ? 0 : 1)
+      .setStrokeStyle(plaza && artwork ? 0 : 3, 0x344b45).setDepth(plaza || artwork ? 0 : y)
     const pixelLabel = ground !== 'legacy'
-    const label = scene.add.text(x, y + 16, target.name, {
-      fontFamily: 'system-ui, sans-serif', fontSize: artwork ? '24px' : '13px', color: pixelLabel ? '#1b1c20' : '#fff8dc', backgroundColor: pixelLabel ? '#ffffff' : '#263c33',
-      padding: { x: 4, y: 2 }, align: 'center', wordWrap: { width: artwork ? 225 : 122, useAdvancedWrap: true },
+    const label = scene.add.text(x, y + (plaza ? 57 : 16), target.name, {
+      fontFamily: 'system-ui, sans-serif', fontSize: plaza ? '16px' : artwork ? '24px' : '13px', color: pixelLabel ? '#1b1c20' : '#fff8dc', backgroundColor: pixelLabel ? '#ffffff' : '#263c33',
+      padding: { x: 4, y: 2 }, align: 'center', wordWrap: { width: plaza ? 176 : artwork ? 225 : 122, useAdvancedWrap: true },
     }).setOrigin(0.5, 0).setDepth(9999)
     objects.push(marker, label)
-    if (!artwork) objects.push(scene.add.rectangle(x, y - 3, 24, 5, 0xffedbb).setDepth(y + 1))
+    if (!artwork && !plaza) objects.push(scene.add.rectangle(x, y - 3, 24, 5, 0xffedbb).setDepth(y + 1))
     labels.push({ target, marker, label })
   }
   return { objects, labels }
