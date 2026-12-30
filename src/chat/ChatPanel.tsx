@@ -1,3 +1,6 @@
+import chatIcon from '../assets/plaza/chat.svg'
+import collapseIcon from '../assets/plaza/collapse.svg'
+import sendIcon from '../assets/plaza/send.svg'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { ChatEntry } from '../metaverse/createMultiplayer'
 import { CHAT_MAX_LENGTH, readChatText, type ChatResult } from '../metaverse/prototypeProtocol'
@@ -13,6 +16,7 @@ type ReplyTarget = { id: string; nickname: string; text: string }
 type LocalReply = ReplyTarget & { target: ReplyTarget; own: boolean }
 
 type Props = {
+  covered?: boolean
   connected: boolean
   entries: ChatEntry[]
   demoReplies?: boolean
@@ -23,7 +27,7 @@ type Props = {
 }
 
 // 공개 채팅 입력과 로컬 답글·알림 표시
-export function ChatPanel({ connected, entries, demoReplies, onReport, onSend, onFocusChange, onReturnToGame }: Props) {
+export function ChatPanel({ covered, connected, entries, demoReplies, onReport, onSend, onFocusChange, onReturnToGame }: Props) {
   const log = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const focusOnOpen = useRef(false)
@@ -53,9 +57,10 @@ export function ChatPanel({ connected, entries, demoReplies, onReport, onSend, o
         setExpanded(true)
       }
     }
+    if (covered) return
     window.addEventListener('keydown', openChat)
     return () => window.removeEventListener('keydown', openChat)
-  }, [expanded])
+  }, [covered, expanded])
 
   useEffect(() => {
     if (!expanded) return
@@ -65,7 +70,7 @@ export function ChatPanel({ connected, entries, demoReplies, onReport, onSend, o
     }
     const element = log.current
     if (element) element.scrollTop = element.scrollHeight
-  }, [entries, expanded, replies])
+  }, [covered, entries, expanded, replies])
 
   function appendReply(target: ReplyTarget, own: boolean, text: string) {
     const entry = { id: 'local-reply-' + ++replySequence.current, nickname: own ? '나' : '시연 참가자', text, target, own }
@@ -110,18 +115,19 @@ export function ChatPanel({ connected, entries, demoReplies, onReport, onSend, o
   }
 
   return (
-    <section className="chat-panel" aria-labelledby="chat-title">
+    <section className="chat-panel map-panel" hidden={covered} aria-labelledby="chat-title">
       <div className="chat-heading">
-        <h2 id="chat-title">광장 채팅</h2>
+        <h2 id="chat-title"><img src={chatIcon} width={24} height={24} alt="" />전체 채팅</h2>
         {notice && <button className="ui-button" type="button" onClick={() => {
           setExpanded(true)
           setNotice(undefined)
         }}>시연 답글 {notice.count}건 확인</button>}
-        <button className="ui-button" type="button" aria-expanded={expanded} aria-controls="chat-content" onClick={() => {
+        <button className="ui-button chat-toggle" type="button" aria-expanded={expanded} aria-controls="chat-content" onClick={() => {
           if (expanded) onReturnToGame()
           setExpanded(!expanded)
         }}>
-          {expanded ? '접기' : '펼치기'}
+          <img src={collapseIcon} width={24} height={24} alt="" />
+          <span className="map-control-label">{expanded ? '접기' : '펼치기'}</span>
         </button>
       </div>
       {notice && <span className="chat-reply-status" role="status">내 글에 시연 답글이 왔습니다. 대상: {notice.target.text}</span>}
@@ -147,7 +153,7 @@ export function ChatPanel({ connected, entries, demoReplies, onReport, onSend, o
               ))}
               {replies.map((entry) => <li key={entry.id} className={entry.own ? 'chat-own' : ''}>
                 <strong>{entry.nickname} · 로컬 답글</strong>
-                <div className="chat-reply-reference">{entry.target.nickname} · {entry.target.text}</div>
+                <div className="chat-reply-reference">↳ {entry.target.nickname} · {entry.target.text}</div>
                 <div>{entry.text}</div>
                 <div className="chat-entry-actions">
                   <button className="ui-button" type="button" onClick={() => selectReply(entry)}>답글</button>
@@ -183,6 +189,7 @@ export function ChatPanel({ connected, entries, demoReplies, onReport, onSend, o
         >
           <input
             className="ui-input"
+            placeholder={replyTarget ? '답글 입력' : '모두에게 보낼 메시지'}
             ref={input}
             aria-label="채팅 메시지"
             value={draft}
@@ -198,8 +205,9 @@ export function ChatPanel({ connected, entries, demoReplies, onReport, onSend, o
               if (!event.repeat) event.currentTarget.form?.requestSubmit()
             }}
           />
-          <button className="ui-button ui-primary" type="submit" disabled={!connected || pending || readChatText({ text: draft }) === null}>
-            전송
+          <button className="ui-button ui-primary chat-send" type="submit" disabled={!connected || pending || readChatText({ text: draft }) === null}>
+            <img src={sendIcon} width={24} height={24} alt="" />
+            <span className="map-control-label">전송</span>
           </button>
         </form>
         {(!connected || error) && <p className={connected ? 'ui-status ui-error' : 'ui-status'} role="status">{connected ? error : '서버 연결을 기다리는 중입니다.'}</p>}

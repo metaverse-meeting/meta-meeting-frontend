@@ -5,13 +5,14 @@ type Props = {
   dialogRef: RefObject<HTMLDialogElement | null>
   title: string
   wide?: boolean
+  className?: string
   onClose: () => void
   onRequestClose?: () => void
   children: ReactNode
 }
 
 // 공통 모달 열기와 키보드 입력 경계
-export function Modal({ dialogRef, title, wide, onClose, onRequestClose, children }: Props) {
+export function Modal({ dialogRef, title, wide, className, onClose, onRequestClose, children }: Props) {
   const titleId = useId()
 
   useLayoutEffect(() => {
@@ -25,7 +26,7 @@ export function Modal({ dialogRef, title, wide, onClose, onRequestClose, childre
   return (
     <dialog
       ref={dialogRef}
-      className={'ui-modal' + (wide ? ' ui-modal-wide' : '')}
+      className={'ui-modal' + (wide ? ' ui-modal-wide' : '') + (className ? ' ' + className : '')}
       aria-labelledby={titleId}
       onClose={onClose}
       onCancel={(event) => {

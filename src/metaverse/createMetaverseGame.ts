@@ -27,6 +27,8 @@ const BUBBLE_MAX_CHARACTERS = 48
 
 type Avatar = {
   body: Phaser.GameObjects.Image
+  shadow?: Phaser.GameObjects.Ellipse
+  selfMarker?: Phaser.GameObjects.Polygon
   label: Phaser.GameObjects.Text
   bubble: Phaser.GameObjects.Text
   color: string
@@ -281,14 +283,20 @@ class MetaverseScene extends Phaser.Scene {
     return moved
   }
 
+  // 아바타와 발밑 그림자·내 캐릭터 표식 생성
   private createAvatar(position: Position, player?: Player): Avatar {
     const color = player?.color ?? DEFAULT_COLOR
     const facing = player?.facing ?? 'down'
     const body = this.add.image(position.x, position.y, this.playerTexture(color, facing, 0, player?.id))
     this.sizeAvatar(body)
+    const shadow = this.interactions ? this.add.ellipse(position.x, position.y, 24, 7, 0x3a3445, 0.23) : undefined
+    const selfMarker = this.interactions && !player
+      ? this.add.polygon(0, 0, [0, 0, 3, 0, 9, 6, 15, 0, 18, 0, 18, 3, 9, 12, 0, 3], 0x2a2c31)
+        .setOrigin(0.5, 1).setDepth(9998)
+      : undefined
     const label = this.add.text(0, 0, player?.nickname ?? '', {
-      fontFamily: 'system-ui, sans-serif', fontSize: '12px', color: '#fff7e8',
-      backgroundColor: '#20342d', padding: { x: 4, y: 2 },
+      fontFamily: 'system-ui, sans-serif', fontSize: '12px', color: this.interactions && player ? '#54575e' : '#ffffff',
+      backgroundColor: this.interactions ? (player ? '#ffffff' : '#2a2c31') : '#20342d', padding: { x: 4, y: 2 },
       align: 'center', wordWrap: { width: 116, useAdvancedWrap: true },
     }).setDepth(10_000)
     const bubble = this.add.text(0, 0, '', {
@@ -296,7 +304,7 @@ class MetaverseScene extends Phaser.Scene {
       backgroundColor: '#fff8e7', padding: { x: 8, y: 5 },
       wordWrap: { width: 148, useAdvancedWrap: true },
     }).setOrigin(0.5, 1).setDepth(10_001).setVisible(false)
-    return { body, label, bubble, color, facing, movingUntil: 0 }
+    return { body, shadow, selfMarker, label, bubble, color, facing, movingUntil: 0 }
   }
 
   // 고정 오브젝트를 피하는 닉네임 배치
@@ -315,14 +323,15 @@ class MetaverseScene extends Phaser.Scene {
       if (label.style.fontSize !== fontSize + 'px') label.setFontSize(fontSize)
       label.setVisible(label.text.length > 0)
       if (!label.visible) continue
+      const useFootLabel = Boolean(this.interactions && body.y + label.height + 8 <= space.height)
       const nearTop = body.y < body.displayHeight + label.height + 8
       const preferred = {
         x: body.x - label.width / 2,
-        y: nearTop ? body.y + 8 : body.y - body.displayHeight - 4 - label.height,
+        y: useFootLabel || nearTop ? body.y + 8 : body.y - body.displayHeight - 4 - label.height,
         width: label.width,
         height: label.height,
       }
-      const rect = placeLabel(preferred, space, occupied, nearTop ? 1 : -1)
+      const rect = placeLabel(preferred, space, occupied, useFootLabel || nearTop ? 1 : -1)
       occupied.push(rect)
       label.setPosition(rect.x, rect.y)
     }
@@ -343,7 +352,7 @@ class MetaverseScene extends Phaser.Scene {
   }
 
   private renderAvatar(avatar: Avatar, id: string | undefined, time: number, moving: boolean) {
-    const { body, label, bubble, color, facing } = avatar
+    const { body, shadow, selfMarker, label, bubble, color, facing } = avatar
     const frame = moving ? 1 + Math.floor(time / WALK_FRAME_MS) % 2 : 0
     const key = this.playerTexture(color, facing, frame, id ?? this.campusAvatarUserId)
     if (body.texture.key !== key) {
@@ -353,6 +362,8 @@ class MetaverseScene extends Phaser.Scene {
     const height = this.scenicCampus && key.startsWith('design-avatar-') ? 100 : 42
     if (body.displayHeight !== height) this.sizeAvatar(body)
     body.setDepth(body.y)
+    shadow?.setPosition(body.x, body.y).setDisplaySize(body.displayWidth * 0.74, body.displayWidth * 0.2).setDepth(body.y - 0.5)
+    selfMarker?.setPosition(body.x, body.getTopCenter().y - 6).setScale(Math.max(1, body.displayHeight / 64))
 
     const notice = id ? this.bubbles.get(id) : undefined
     if (!notice || notice.expiresAt <= performance.now()) {
@@ -362,7 +373,9 @@ class MetaverseScene extends Phaser.Scene {
     }
 
     if (bubble.text !== notice.text) bubble.setText(notice.text)
-    const preferredY = label.y - 4
+    const preferredY = this.interactions
+      ? body.getTopCenter().y - (selfMarker?.displayHeight ?? 0) - 8
+      : label.y - 4
     const bubbleY = preferredY < bubble.height ? body.y + 26 + bubble.height : preferredY
     bubble.setPosition(Phaser.Math.Clamp(body.x, bubble.width / 2, this.space.width - bubble.width / 2), bubbleY)
       .setVisible(true)
@@ -384,6 +397,8 @@ class MetaverseScene extends Phaser.Scene {
     for (const [id, avatar] of this.remoteCharacters) {
       if (world.peers.has(id)) continue
       avatar.body.destroy()
+      avatar.shadow?.destroy()
+      avatar.selfMarker?.destroy()
       avatar.label.destroy()
       avatar.bubble.destroy()
       this.bubbles.delete(id)

@@ -9,6 +9,8 @@ import { SHOW_SAFETY_DEMO } from './game/safetyDemo'
 import { Modal } from './ui/Modal'
 import { ChatPanel } from './chat/ChatPanel'
 import { WhisperPanel } from './chat/WhisperPanel'
+import './ui/plaza.css'
+import placesIcon from './assets/plaza/places.svg'
 import { EMPTY_WHISPER, updateWhisper, type WhisperPeer } from './chat/whisperDemo'
 import { createMetaverseGame } from './metaverse/createMetaverseGame'
 import { createMultiplayer, type ChatEntry, type ConnectionInfo, type Multiplayer } from './metaverse/createMultiplayer'
@@ -247,20 +249,34 @@ function App() {
         onPointerDown={focusGame}
       />
       <div className="hud-top">
-        <header className="plaza-info">
-          <h1>{SPACES[space].name}</h1>
-          {space === 'plaza' ? (
-            <>
-              <p role="status">서버 {STATUS_LABEL[connection.status]} · 접속 인원 {connection.count}명</p>
-              {connection.message && <p role="alert">{connection.message}</p>}
-              {connection.action === 'retry' && <button type="button" className="connection-retry ui-button" onClick={() => multiplayer.current?.reconnect()}>다시 연결</button>}
-            </>
-          ) : <p role="status">{CAMPUSES_BY_KEY[space].place} · {campusLobby && AVAILABILITY_LABEL[campusLobby.status]} (데모)</p>}
-          {SHOW_COORDINATES && position && <p>좌표 X {position.x}, Y {position.y}</p>}
-        </header>
-        {!USE_STOMP && <div className="place-menu">
-          <p>남은 그룹 참여 <strong>{lobby.remaining}회</strong> <small>데모</small></p>
-          <button type="button" onClick={() => openDialog({ kind: 'places', name: '대학별 장소 현황' })}>장소 현황</button>
+        <div className="plaza-hud-left">
+          <header className="plaza-info map-panel">
+            <h1>{SPACES[space].name}</h1>
+            {space === 'plaza' ? (
+              <>
+                <p role="status">서버 {STATUS_LABEL[connection.status]} · 접속 인원 {connection.count}명</p>
+                {connection.message && <p role="alert">{connection.message}</p>}
+                {connection.action === 'retry' && <button type="button" className="connection-retry ui-button" onClick={() => multiplayer.current?.reconnect()}>다시 연결</button>}
+              </>
+            ) : <p role="status">{CAMPUSES_BY_KEY[space].place} · {campusLobby && AVAILABILITY_LABEL[campusLobby.status]} (데모)</p>}
+            {!USE_STOMP && <p className="plaza-quota">
+              <span>남은 그룹 참여</span> <strong>{lobby.remaining}회</strong> <small>데모</small>
+            </p>}
+            {SHOW_COORDINATES && position && <p>좌표 X {position.x}, Y {position.y}</p>}
+          </header>
+          {space === 'plaza' && <ChatPanel
+            covered={whisper.session?.phase === 'active'}
+            connected={connection.status === 'connected'}
+            entries={chat}
+            demoReplies={!USE_STOMP}
+            onReport={() => openSupport('report')}
+            onSend={(draft) => multiplayer.current?.sendChat(draft) ?? Promise.resolve('disconnected')}
+            onReturnToGame={focusGame}
+            onFocusChange={setChatFocus}
+          />}
+        </div>
+        {!USE_STOMP && <div className="place-menu map-panel">
+          <button type="button" onClick={() => openDialog({ kind: 'places', name: '대학별 장소 현황' })}><img src={placesIcon} width={24} height={24} alt="" />학교별 그룹 현황</button>
           <button type="button" onClick={() => openSupport('support')}>신고·문의</button>
         </div>}
         {USE_STOMP && (
@@ -282,25 +298,16 @@ function App() {
       </div>
       <div className="hud-bottom">
         {!dialog && (target || (nearbyPeer && !whisperPeer)) && <div className="interaction-options">
-          {target && <button className="interaction-hint" type="button" onClick={() => game.current?.interact()}>
+          {target && <button className="interaction-hint map-panel" type="button" onClick={() => game.current?.interact()}>
             <kbd>E</kbd><span>{target.name}</span>
           </button>}
           {nearbyPeer && !whisperPeer && (
-            <button className="interaction-hint" type="button" onClick={() => requestWhisper(nearbyPeer)}>
+            <button className="interaction-hint map-panel" type="button" onClick={() => requestWhisper(nearbyPeer)}>
               <kbd>Q</kbd><span>{nearbyPeer.nickname}에게 귓속말 시연</span>
             </button>
           )}
         </div>}
         <TouchPad onDirection={(pointer, direction) => game.current?.setTouchDirection(pointer, direction)} />
-        {space === 'plaza' && <ChatPanel
-          connected={connection.status === 'connected'}
-          entries={chat}
-          demoReplies={!USE_STOMP}
-          onReport={() => openSupport('report')}
-          onSend={(draft) => multiplayer.current?.sendChat(draft) ?? Promise.resolve('disconnected')}
-          onReturnToGame={focusGame}
-          onFocusChange={setChatFocus}
-        />}
       </div>
       {space === 'plaza' && whisperPeer && <WhisperPanel peer={whisperPeer} nearby={selectedNearby} checkNearby={checkNearby} state={whisper}
         dispatch={dispatchWhisper} onFocusChange={setChatFocus} onReturnToGame={focusGame} onClose={() => {
@@ -309,7 +316,7 @@ function App() {
           focusGame()
         }} onReport={() => openSupport('report')} />}
       {dialog && (
-        <Modal dialogRef={dialogElement} title={dialog.name} wide={dialog.kind === 'places' || dialog.kind === 'group'}
+        <Modal dialogRef={dialogElement} title={dialog.name} className={dialog.kind === 'places' ? 'map-places-modal' : undefined} wide={dialog.kind === 'places' || dialog.kind === 'group'}
           onRequestClose={groupInProgress ? () => setGroupExitRequested(true) : undefined}
           onClose={closeDialog}>
           {dialog.kind === 'places' && <div className="ui-stack">
@@ -317,9 +324,10 @@ function App() {
             <ul className="place-list ui-stack">
               {CAMPUSES.map(({ key, name, place }) => {
                 const campus = readLobby(lobby, key)
-                return <li className="ui-card" key={key}>
-                  <strong>{name}</strong><div>{place} · {AVAILABILITY_LABEL[campus.status]} · {campus.count}/4석</div>
-                  <div className="ui-muted">{campus.canJoin ? '참여 가능' :
+                return <li className="ui-card place-row" key={key}>
+                  <strong>{name}</strong>
+                  <span className="place-row-status">{AVAILABILITY_LABEL[campus.status]} · {campus.count}/4석</span>
+                  <div className="ui-muted">{place} · {campus.canJoin ? '참여 가능' :
                     campus.status === 'open' && lobby.remaining === 0 ? '참여 횟수 소진' : '참여 불가'}</div>
                 </li>
               })}

@@ -1,0 +1,157 @@
+/* Figma 픽셀 면과 광장 오버레이 */
+.metaverse .map-panel,
+.ui-modal.map-places-modal {
+  color: var(--ui-ink);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  isolation: isolate;
+  filter: drop-shadow(0 4px 0 #3a34453b);
+}
+
+.map-panel::before,
+.map-places-modal::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--map-panel-fill, var(--ui-surface));
+  clip-path: polygon(8px 0, calc(100% - 8px) 0, calc(100% - 8px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px), calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 0 calc(100% - 8px), 0 8px, 4px 8px, 4px 4px, 8px 4px);
+  content: '';
+  pointer-events: none;
+}
+
+.plaza-hud-left {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  min-width: 0;
+}
+.metaverse .plaza-info { position: relative; padding: 10px 12px; box-shadow: none; }
+.metaverse .plaza-info p { color: var(--ui-muted); }
+.metaverse .plaza-quota {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 4px 8px;
+  color: var(--ui-ink);
+  background: var(--ui-card);
+}
+.plaza-quota strong { color: var(--ui-ink); }
+
+.metaverse .place-menu button:first-child, .chat-heading h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.map-control-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.chat-toggle, .chat-send { display: grid; place-items: center; }
+.chat-toggle[aria-expanded='false'] img { transform: rotate(180deg); }
+.chat-send:disabled img { opacity: 0.45; }
+
+.metaverse .place-menu { position: relative; padding: 6px; }
+.metaverse .place-menu button {
+  min-height: 36px;
+  background: var(--ui-card);
+  color: var(--ui-ink);
+  border-color: transparent;
+  font: 600 14px / 1.4 var(--ui-font);
+}
+
+.ui-modal.map-places-modal {
+  position: fixed;
+  inset: var(--hud-inset) var(--hud-inset) auto auto;
+  width: min(284px, calc(100% - 2 * var(--hud-inset)));
+  margin: 0;
+  box-shadow: none;
+}
+.map-places-modal::backdrop { background: transparent; }
+.map-places-modal .ui-modal-header,
+.map-places-modal .ui-modal-body,
+.map-places-modal .ui-modal-footer { padding: 10px 12px; }
+.map-places-modal .ui-modal-header h2 { font-size: 18px; }
+.place-list .place-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  padding: 8px;
+  border-radius: var(--ui-radius-sm);
+  font-size: 14px;
+}
+.place-row-status { color: var(--ui-muted); }
+.place-row .ui-muted { grid-column: 1 / -1; }
+
+.metaverse .chat-panel {
+  position: relative;
+  width: min(var(--chat-width), calc(100vw - 2 * var(--hud-inset)));
+  padding: 8px 12px;
+  --ui-button-padding: 8px;
+}
+.chat-panel .chat-content:not([hidden]) {
+  height: clamp(122px, 28dvh, 184px);
+  margin-top: 4px;
+}
+.chat-panel .chat-log { background: var(--ui-card); padding: 4px; font-size: 14px; }
+.chat-panel .chat-log li { background: transparent; margin: 0; }
+.chat-panel .chat-log .chat-own { text-align: start; }
+.chat-panel .chat-log .chat-notice,
+.chat-panel .chat-reply-reference,
+.chat-panel .chat-reply-draft span,
+.chat-panel .chat-reply-status { color: var(--ui-muted); }
+.chat-panel .chat-reply-reference { border-inline-start: 2px solid var(--ui-border); padding-inline-start: 6px; }
+.chat-panel .chat-entry-actions .ui-button { min-height: 28px; padding-block: 0; text-decoration: underline; }
+
+.metaverse .interaction-hint {
+  position: relative;
+  --map-panel-fill: var(--ui-strong);
+  color: var(--ui-surface);
+  min-height: 44px;
+  padding-inline: 12px;
+}
+.metaverse .interaction-hint kbd { color: var(--ui-ink); background: var(--ui-card); }
+
+.metaverse .whisper-panel {
+  z-index: 1;
+  width: min(420px, calc(100vw - 2 * var(--hud-inset)));
+  padding: 14px 16px;
+  --ui-control-height: 36px;
+  --ui-button-padding: 12px;
+  --ui-control-text: var(--ui-text-sm);
+}
+.metaverse .whisper-panel[data-phase='pending'] {
+  top: 50%;
+  right: 50%;
+  transform: translate(50%, -50%);
+}
+.metaverse .whisper-panel[data-phase='active'] {
+  top: var(--hud-inset);
+  right: auto;
+  left: var(--hud-inset);
+  max-height: calc(100dvh - 2 * var(--hud-inset));
+}
+.whisper-panel .whisper-log { max-height: min(32dvh, 250px); justify-items: start; }
+.whisper-log .whisper-own, .whisper-log .whisper-other {
+  border-radius: var(--ui-radius-sm);
+  padding: 6px 10px;
+  background: var(--ui-card);
+}
+.whisper-log .whisper-own { justify-self: end; background: var(--ui-strong); color: var(--ui-surface); }
+
+@media (any-pointer: coarse) and (orientation: landscape) {
+  .metaverse .chat-panel { width: min(232px, 42vw); }
+  .metaverse .whisper-panel[data-phase='active'] { max-width: 55vw; }
+  .metaverse .place-menu button { min-height: 40px; }
+}
+
+@media (max-width: 480px) {
+  .metaverse .place-menu { display: grid; gap: 4px; }
+  .metaverse .place-menu button + button { margin-inline-start: 0; }
+}
