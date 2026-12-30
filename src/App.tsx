@@ -316,7 +316,7 @@ function App() {
           focusGame()
         }} onReport={() => openSupport('report')} />}
       {dialog && (
-        <Modal dialogRef={dialogElement} title={dialog.name} className={dialog.kind === 'places' ? 'map-places-modal' : undefined} wide={dialog.kind === 'places' || dialog.kind === 'group'}
+        <Modal dialogRef={dialogElement} title={dialog.name} className={dialog.kind === 'places' ? 'map-places-modal' : groupInProgress ? 'group-session-modal' : undefined} wide={dialog.kind === 'places' || dialog.kind === 'group'}
           onRequestClose={groupInProgress ? () => setGroupExitRequested(true) : undefined}
           onClose={closeDialog}>
           {dialog.kind === 'places' && <div className="ui-stack">

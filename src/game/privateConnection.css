@@ -1,5 +1,29 @@
-.connection-ballot { min-width: 0; margin: 0; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); }
+.connection-flow { width: min(100%, 768px); margin-inline: auto; }
+.connection-flow > .group-timer { border: 1px solid var(--ui-border); }
+.connection-ballot {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+}
+.connection-ballot .connection-candidate {
+  position: relative;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 8px;
+  border-radius: var(--ui-radius-card);
+}
+.connection-ballot .connection-candidate:has(:checked) { color: var(--ui-ink); background: var(--ui-success); }
+.connection-ballot .connection-candidate img { max-width: 100%; height: auto; }
 .connection-scenario, .connection-handle { display: grid; gap: 4px; min-width: 0; }
 .connection-scenario select, .connection-handle input { width: 100%; }
-.pair-room { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-gap-sm); text-align: center; }
-.pair-room .seat-avatar { display: block; margin-inline: auto; }
+.pair-room {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  min-height: clamp(180px, 36vw, 408px);
+  text-align: center;
+}
+.pair-room p.ui-card { display: grid; gap: 4px; justify-items: center; background: transparent; }
