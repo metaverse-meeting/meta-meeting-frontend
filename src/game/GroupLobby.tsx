@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { AVATAR_ART } from '../assets/designAssets'
 import { AVAILABILITY_LABEL, type SeatType, readLobby } from './groupLobbyDemo'
 import { useScreenFocus } from '../ui/useScreenFocus'
 import './groupLobby.css'
@@ -29,10 +30,13 @@ export function GroupLobby({ lobby, remaining, notice, onJoin, onCancel, onCance
       }</h3>
       <ul className="lobby-seats" aria-label="그룹 좌석">
         {(['women', 'men'] as const).map((type) => (
-          <li key={type} className="ui-card">
+          <li key={type} className="lobby-seat-section">
             <strong>{SEAT_LABEL[type]} {lobby.seats.filter((slot) => slot.type === type && slot.guest).length}/2</strong>
             <ul>{lobby.seats.filter((slot) => slot.type === type).map(({ guest }, index) => (
-              <li key={index}>{guest ? <><span aria-hidden="true">{guest.avatar}</span> {guest.nickname}</> : '빈 자리'}</li>
+              <li key={index} className={guest ? 'lobby-seat ui-card lobby-seat-filled' : 'lobby-seat ui-card'}>
+                {guest ? <><img className="seat-avatar" src={AVATAR_ART[type]} alt="" width={64} height={80} /><strong>{guest.nickname}</strong></>
+                  : <><span className="lobby-empty-seat" aria-hidden="true" /><span>빈 자리</span></>}
+              </li>
             ))}</ul>
           </li>
         ))}

@@ -43,7 +43,7 @@ export function PrivateConnectionDemo({ seats, campusBackdrop, startedAt, quick,
   const [scenario, setScenario] = useState<ConnectionConfig['scenario']>('mutual')
   const [handle, setHandle] = useState('')
   const [consent, setConsent] = useState(false)
-  const candidates = seats.flatMap(({ own, guest }, index) => !own && guest ? [{ id: index, ...guest }] : [])
+  const candidates = seats.flatMap(({ own, guest }, index) => !own && guest ? [{ id: index, type: seats[index].type, ...guest }] : [])
   const config = {
     timing: quick ? CONNECTION_TIMINGS.quick : CONNECTION_TIMINGS.standard,
     candidates: candidates.map(({ id }) => id),
@@ -78,10 +78,10 @@ export function PrivateConnectionDemo({ seats, campusBackdrop, startedAt, quick,
   }
 
   return (
-    <section className="ui-stack" ref={root} aria-label="로컬 비공개 연결 시연">
+    <section className="connection-flow ui-stack" ref={root} aria-label="로컬 비공개 연결 시연">
       <h3 data-screen-title tabIndex={-1}>{confirming && state.phase === 'ballot' ? '선택 제출 확인' : TITLES[state.phase]}</h3>
       <p className="ui-muted">로컬 연결 데모 · {quick ? '개발용 압축 시간' : '실제 시간 기준'}</p>
-      {timed && <p role="timer">남은 시간 {remaining(state)}</p>}
+      {timed && <p className="group-timer" role="timer" aria-label="남은 시간">{remaining(state)}</p>}
       {state.phase === 'ballot' && (confirming ? <>
         <p>{target === null ? '선택 없음' : candidates.find(({ id }) => id === target)?.nickname}으로 제출합니다. 제출 후에는 변경이 불가합니다.</p>
         <div className="ui-actions">
@@ -100,9 +100,9 @@ export function PrivateConnectionDemo({ seats, campusBackdrop, startedAt, quick,
         </label>
         <fieldset className="connection-ballot ui-stack">
           <legend>호감 선택</legend>
-          {candidates.map(({ id, nickname, avatar }) => <label key={id} className="ui-option ui-choice">
+          {candidates.map(({ id, nickname, type }) => <label key={id} className="ui-option ui-choice connection-candidate">
             <input type="radio" name="private-ballot" checked={target === id} onChange={() => setTarget(id)} />
-            <span aria-hidden="true"> {avatar}</span> {nickname}
+            <img className="seat-avatar" src={AVATAR_ART[type]} alt="" width={64} height={80} /><strong>{nickname}</strong>
           </label>)}
           <label className="ui-option ui-choice"><input type="radio" name="private-ballot" checked={target === null} onChange={() => setTarget(null)} /> 선택 없음</label>
         </fieldset>
@@ -122,7 +122,8 @@ export function PrivateConnectionDemo({ seats, campusBackdrop, startedAt, quick,
         <div className={'pair-room ui-card' + (campusBackdrop ? ' campus-stage' : '')} aria-label="시연 1:1 공간"
           style={campusBackdrop ? { backgroundImage: 'url(' + campusBackdrop + ')' } : undefined}>
           {[mySeat, theirSeat].map((seat) => seat?.guest && <p className="ui-card" key={seat.own ? 'self' : 'partner'}>
-            <img className="seat-avatar" src={AVATAR_ART[seat.type]} alt="" width={32} height={40} /> {seat.guest.nickname}
+            <img className="seat-avatar" src={AVATAR_ART[seat.type]} alt="" width={128} height={160} />
+            <span className={seat.own ? 'group-name group-name-own' : 'group-name'}>{seat.guest.nickname}</span>
           </p>)}
         </div>
         <p role="status">음성 미연결 · {quick ? '12초 압축 타이머' : '5분 대화 타이머'} 시연</p>

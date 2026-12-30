@@ -1,3 +1,8 @@
-.lobby-seats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-gap-sm); list-style: none; padding: 0; margin: 0; }
-.lobby-seats ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.lobby-seats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-gap-sm); list-style: none; margin: 0; padding: 0; }
+.lobby-seat-section { min-width: 0; }
+.lobby-seats ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
+.lobby-seat { display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 112px; padding: 6px; text-align: center; }
+.lobby-seat-filled { background: var(--ui-success); }
+.lobby-seat img { max-width: 100%; height: auto; }
+.lobby-empty-seat { display: block; width: 44px; height: 44px; border: 2px dashed var(--ui-border); border-radius: var(--ui-radius); }
 .lobby-seat-choice { display: flex; flex-wrap: wrap; gap: var(--ui-gap); margin: 0; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); }

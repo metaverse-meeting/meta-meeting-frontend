@@ -73,6 +73,10 @@ Spring 검증 시 팀에서 제공한 환경과 온보딩 완료 테스트 계�
 
 광장 화면은 최신 Figma의 픽셀 HUD와 채팅 배치를 사용합니다. 귓속말의 별도 발신·수신 화면은 참조 프레임이 비어 있어 확인된 공통 요청 창 스타일을 사용합니다. [광장 실행 화면](docs/design-plaza.png)
 
+## 그룹 대화 및 1:1 시연 UI
+
+캠퍼스 배경 위에 네 참가자를 배치하고, 공통 좌석 카드·타이머·질문 선택지·호감 카드 스타일을 적용했습니다. 음성 상태, 호감 선택, 상호 동의와 연락처 공개는 로컬 시연입니다. [그룹 질문 화면](docs/design-group.png)
+
 ## 공통 UI 사용법
 
 `src/ui/ui.css`의 색상·텍스트·간격·모서리 토큰과 기존 `Modal` 컴포넌트를 온보딩 화면에서 재사용합니다. 단독 화면에서도 이 CSS를 불러오면 같은 스타일을 사용할 수 있습니다. [기본 디자인 토큰](https://www.figma.com/design/mvs4LAwmbECkTCT6nXnCin/?node-id=2021-60686) · [공통 컴포넌트](https://www.figma.com/design/mvs4LAwmbECkTCT6nXnCin/?node-id=2072-31568)
