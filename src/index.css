@@ -55,10 +55,6 @@ body {
   align-items: end;
 }
 
-.hud-bottom:has(.chat-panel) {
-  grid-template-columns: minmax(0, var(--chat-width)) minmax(0, 1fr);
-}
-
 .plaza-info, .chat-panel, .interaction-hint, .place-menu, .stomp-auth {
   color: var(--hud-ink);
   background: var(--hud-surface);
@@ -70,7 +66,6 @@ body {
 
 .plaza-info { min-width: 0; max-width: 30em; padding: 7px 10px; }
 .place-menu, .chat-panel, .stomp-auth { pointer-events: auto; }
-.chat-panel { grid-column: 1; grid-row: 1; }
 
 .interaction-hint {
   justify-self: center;
@@ -86,7 +81,6 @@ body {
   min-width: 0;
 }
 .interaction-options { display: grid; gap: 4px; justify-items: start; justify-self: center; }
-.hud-bottom:has(.chat-panel) .interaction-options { grid-column: 2; grid-row: 1; }
 .interaction-hint kbd {
   color: #243a35;
   background: #fff4cd;
@@ -94,17 +88,9 @@ body {
   padding: 1px 5px;
 }
 
-@media (max-width: 480px) {
-  .hud-bottom:has(.chat-panel) { grid-template-columns: minmax(0, 1fr); }
-  .hud-bottom:has(.chat-panel) .interaction-options { grid-column: 1; grid-row: 1; justify-self: start; }
-  .hud-bottom .chat-panel { grid-row: 2; width: min(100%, var(--chat-width)); }
-}
-
 .place-menu { padding: 5px 8px; font-size: 13px; text-align: right; }
-.place-menu p { margin: 0 0 4px; }
 .plaza-info .connection-retry { pointer-events: auto; min-height: 28px; margin-top: 4px; padding: 2px 6px; font-size: 13px; }
 .place-menu button + button { margin-inline-start: 4px; }
-.place-menu small { color: var(--hud-muted); }
 .place-menu button, .touch-pad button {
   color: var(--hud-ink);
   background: var(--hud-surface);
@@ -163,11 +149,9 @@ body {
   .touch-pad button[data-direction="left"] { grid-area: 2 / 1; }
   .touch-pad button[data-direction="down"] { grid-area: 2 / 2; }
   .touch-pad button[data-direction="right"] { grid-area: 2 / 3; }
-  .hud-bottom, .hud-bottom:has(.chat-panel) { grid-template-columns: minmax(0, 1fr) auto; }
-  .hud-bottom .interaction-options,
-  .hud-bottom:has(.chat-panel) .interaction-options { grid-column: 2; grid-row: 1; justify-self: end; justify-items: end; }
+  .hud-bottom { grid-template-columns: minmax(0, 1fr) auto; }
+  .hud-bottom .interaction-options { grid-column: 2; grid-row: 1; justify-self: end; justify-items: end; }
   .interaction-options .interaction-hint { max-width: 138px; min-height: 44px; }
-  .hud-bottom .chat-panel { grid-column: 1; grid-row: 2; width: min(100%, var(--chat-width)); }
 }
 
 

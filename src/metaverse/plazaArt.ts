@@ -213,8 +213,9 @@ export function renderSpace(scene: Phaser.Scene, space: Space, ground: 'round' |
     const y = target.y
     const marker = scene.add.rectangle(x, y, artwork ? 24 : 34, artwork ? 8 : 22, color)
       .setStrokeStyle(3, 0x344b45).setDepth(artwork ? 0 : y)
+    const pixelLabel = ground !== 'legacy'
     const label = scene.add.text(x, y + 16, target.name, {
-      fontFamily: 'system-ui, sans-serif', fontSize: artwork ? '24px' : '13px', color: '#fff8dc', backgroundColor: '#263c33',
+      fontFamily: 'system-ui, sans-serif', fontSize: artwork ? '24px' : '13px', color: pixelLabel ? '#1b1c20' : '#fff8dc', backgroundColor: pixelLabel ? '#ffffff' : '#263c33',
       padding: { x: 4, y: 2 }, align: 'center', wordWrap: { width: artwork ? 225 : 122, useAdvancedWrap: true },
     }).setOrigin(0.5, 0).setDepth(9999)
     objects.push(marker, label)

@@ -75,11 +75,11 @@ export function WhisperPanel({ peer, nearby, checkNearby, state, dispatch, onClo
   const respond = (type: 'accept' | 'reject') => dispatch({ type, nearby: checkNearby(peer), now: performance.now() })
 
   return (
-    <section className="whisper-panel ui-stack" aria-label="귓속말 시연">
-      <header><strong>{peer.nickname} · 귓속말 시연</strong>
+    <section className="whisper-panel map-panel ui-stack" data-phase={session?.phase ?? 'preview'} aria-label="귓속말 시연">
+      <header><strong>{peer.nickname} · {messages ? '1:1 귓속말 시연' : '귓속말 시연'}</strong>
         <button className="ui-button" type="button" onClick={onClose}>닫기</button></header>
       <p>이 탭의 모의 대화입니다. 상대 브라우저로 전송되지 않습니다.</p>
-      {state.notice && <p role="status">{state.notice}</p>}
+      {state.notice && <p className="ui-status" role="status">{state.notice}</p>}
       {!session && <div className="ui-actions">
         <button className="ui-button" type="button" disabled={!nearby}
           onClick={() => dispatch({ type: 'request', peer, direction: 'outgoing', nearby: checkNearby(peer), now: performance.now() })}>귓속말 요청</button>
@@ -103,7 +103,7 @@ export function WhisperPanel({ peer, nearby, checkNearby, state, dispatch, onClo
       {session?.phase === 'active' && <>
         <div ref={log} className="whisper-log ui-stack" role="log" aria-label="로컬 귓속말 기록" tabIndex={0}>
           {session.messages.length === 0 && <p>귓속말을 시작했습니다.</p>}
-          {session.messages.map(({ own, text }, index) => <p key={index}><strong>{own ? '나' : '가상 응답'} </strong>{text}</p>)}
+          {session.messages.map(({ own, text }, index) => <p className={own ? 'whisper-own' : 'whisper-other'} key={index}><strong>{own ? '나' : '가상 응답'} </strong>{text}</p>)}
         </div>
         <WhisperForm onFocusChange={onFocusChange} onReturnToGame={onReturnToGame}
           onSend={(text) => dispatch({ type: 'send', text, nearby: checkNearby(peer) })} />
