@@ -17,7 +17,7 @@ npm run dev:server
 npm run dev
 ```
 
-브라우저에서 `http://localhost:5173`을 연다. 임시 서버는 `127.0.0.1:3001`에 바인딩되며 파일 변경을 감시한다. 재시작 시 서버 메모리의 참가자 정보가 초기화되고 브라우저가 재접속한다. PowerShell에서 스크립트 실행이 제한되면 `npm.cmd`를 사용한다.
+브라우저에서 `http://localhost:5173`을 열고 개발용 메타버스를 선택하거나 `http://localhost:5173/metaverse`로 바로 접속한다. 임시 서버는 `127.0.0.1:3001`에 바인딩되며 파일 변경을 감시한다. 재시작 시 서버 메모리의 참가자 정보가 초기화되고 브라우저가 재접속한다. PowerShell에서 스크립트 실행이 제한되면 `npm.cmd`를 사용한다.
 
 ### 환경변수
 
@@ -36,7 +36,7 @@ Spring 검증 시 팀에서 제공한 환경과 온보딩 완료 테스트 계�
 
 ## Phase 2-8 시연과 출시 검증
 
-두 PC 브라우저에서 `http://localhost:5173/?groupTime=quick&safetyDemo=1`을 연다.
+두 PC 브라우저에서 `http://localhost:5173/metaverse?groupTime=quick&safetyDemo=1`을 연다.
 
 1. 두 화면에서 광장 입장 인원, 방향키·WASD 이동, 공개 채팅과 말풍선을 확인한다.
 2. 공개 메시지의 **답글**을 선택해 대상 표시와 취소를 확인한다. **답글 알림 시연**으로 해당 탭의 알림을 확인한다. 가까운 캐릭터에서 Q를 눌러 귓속말 모의 수락·거절·종료를 확인한다.
@@ -94,6 +94,17 @@ Spring 검증 시 팀에서 제공한 환경과 온보딩 완료 테스트 계�
 | 모달 | 기존 `Modal`과 `ui-stack`, `ui-actions`를 사용합니다. 모달의 제목 포커스와 내부 스크롤은 기존 동작을 따릅니다. |
 
 메타버스 UI는 Pretendard Variable v1.3.9 웹폰트를 로컬로 제공하고 로드 전에는 시스템 글꼴을 사용합니다. Figma에서 별도 정의가 확인되지 않은 경고 및 모달 뒤 배경은 기존 값을 유지합니다. [공식 웹폰트](https://github.com/orioncactus/pretendard#웹폰트) · [SIL OFL 1.1](src/assets/fonts/Pretendard-OFL.txt)
+
+## 페이지 라우팅
+
+| 경로 | 영역 |
+| --- | --- |
+| `/`, `/entry` | 랜딩·이벤트 입장 |
+| `/onboarding/verify`, `/onboarding/profile`, `/onboarding/mic` | 온보딩 담당 · `src/pages/onboarding/` |
+| `/metaverse` | 메타버스 담당 · `src/pages/MetaversePage.tsx`와 기존 하위 모듈 |
+| 그 외 | 페이지 없음 안내 |
+
+`src/App.tsx`는 팀 공통 라우팅과 세션 경계다. 운영 빌드에서는 서버 세션과 온보딩을 확인하기 전 메타버스에 진입할 수 없다. 현재 인증 API 연동은 대기 중이며 개발 서버에서만 기존 로컬 시연 경로가 열린다. 정적 호스팅에서는 앱 경로의 직접 접근·새로고침을 위해 `index.html`로 SPA fallback을 설정한다. [React Router SPA 배포](https://reactrouter.com/how-to/spa)
 
 ## 팀 협업
 

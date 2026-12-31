@@ -25,7 +25,7 @@ dist-ssr
 *.sw?
 
 # Local AI agent configuration
-AGENTS.md
+/AGENTS.local.md
 .ai/
 /docs/backend/
 /docs/reference/
