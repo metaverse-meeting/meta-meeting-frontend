@@ -28,7 +28,7 @@
 .group-session-modal:has(.group-session-preview) .ui-modal-body { padding: 0; }
 .group-session-modal:has(.group-session-preview) .ui-modal-footer {
   position: absolute;
-  inset: auto var(--hud-inset) var(--hud-inset) auto;
+  inset: auto max(var(--hud-inset), var(--safe-right)) max(var(--hud-inset), var(--safe-bottom)) auto;
   padding: 0;
   border: 0;
 }
@@ -40,7 +40,8 @@
   gap: 24px;
   min-height: 100dvh;
   box-sizing: border-box;
-  padding: 20px clamp(16px, 5.55vw, 80px) 36px;
+  padding: max(20px, var(--safe-top)) max(clamp(16px, 5.55vw, 80px), var(--safe-right))
+    max(36px, var(--safe-bottom)) max(clamp(16px, 5.55vw, 80px), var(--safe-left));
   border-radius: 0;
 }
 .group-session-preview .group-stage-head { min-height: 52px; }
@@ -66,8 +67,8 @@
 }
 .group-session-preview .group-session-tools {
   position: absolute;
-  top: 24px;
-  inset-inline-end: clamp(16px, 5.55vw, 80px);
+  top: max(24px, var(--safe-top));
+  inset-inline-end: max(clamp(16px, 5.55vw, 80px), var(--safe-right));
   justify-items: end;
 }
 .group-session-preview .group-session-tools .ui-button {
@@ -81,13 +82,40 @@
   background: var(--ui-strong);
 }
 
+@media (max-height: 720px) {
+  .group-session-preview .group-stage { gap: 16px; }
+  .group-session-preview .group-question { row-gap: 12px; padding-block: 16px; }
+  .group-session-preview .group-avatar .seat-avatar { width: clamp(60px, 16dvh, 110px); }
+}
+
 @media (max-width: 1000px), (max-height: 520px) {
+  .group-session-modal:has(.group-session-preview) .ui-modal-body {
+    display: flex;
+    overflow: hidden;
+    flex: 1;
+  }
+  .group-session-preview {
+    flex: 1;
+    min-width: 0;
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 0;
+  }
+  .group-session-preview .group-session-content { overflow: auto; }
   .group-session-preview .group-session-tools {
     position: static;
-    justify-items: start;
-    padding: 0 12px 48px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 4px calc(100px + max(var(--hud-inset), var(--safe-right)))
+      max(var(--hud-inset), var(--safe-bottom)) max(12px, var(--safe-left));
+    background: var(--ui-surface);
   }
-  .group-session-preview .group-stage { gap: 10px; padding: 10px 12px 38px; }
+  .group-session-modal:has(.group-session-preview) .ui-modal-footer .ui-button { min-height: 44px; }
+  .group-session-preview .group-stage {
+    min-height: 100%;
+    gap: 10px;
+    padding: max(10px, var(--safe-top)) max(12px, var(--safe-right)) 30px max(12px, var(--safe-left));
+  }
   .group-session-preview .group-stage-head { min-height: 38px; }
   .group-session-preview .group-timer { min-height: 38px; min-width: 76px; }
   .group-session-preview .group-question { row-gap: 8px; padding: 10px 12px; }

@@ -42,7 +42,7 @@
   box-sizing: border-box;
   width: min(400px, calc(100% - 2 * var(--hud-inset)));
   max-width: none;
-  max-height: calc(100dvh - 2 * var(--hud-inset));
+  max-height: calc(100dvh - 2 * max(var(--hud-inset), var(--safe-top), var(--safe-bottom)));
   padding: 0;
   border: 0;
   border-radius: var(--ui-radius-modal);
