@@ -42,6 +42,8 @@ export function createVoiceConnection(
   const room = dependencies.createRoom()
   const playback = new Map<RemoteTrack, HTMLMediaElement>()
   let microphone: LocalAudioTrack | undefined
+  let publishing: ReturnType<Room['localParticipant']['publishTrack']> | undefined
+  let closing: Promise<void> | undefined
   let started = false
   let closed = false
   let state = initialVoiceState
@@ -80,14 +82,23 @@ export function createVoiceConnection(
 
   // 연결 종료와 트랙·리스너 정리
   function close(status: 'idle' | 'failed' | 'disconnected' = 'idle') {
-    if (closed) return
+    if (closing) return closing
     closed = true
     room.removeAllListeners()
     for (const track of playback.keys()) detach(track)
-    microphone?.stop()
+    const track = microphone
+    track?.stop()
     microphone = undefined
-    void room.dispose().catch(() => {})
+    const pending = publishing
+    closing = room.dispose().then(async () => {
+      const publication = await pending?.catch(() => undefined)
+      if (track && publication && room.localParticipant.getTrackPublication(Track.Source.Microphone) === publication) {
+        await room.localParticipant.unpublishTrack(track, false)
+      }
+    })
+    void closing.catch(() => {})
     update({ ...initialVoiceState, status })
+    return closing
   }
 
   room.on(RoomEvent.TrackSubscribed, attach)
@@ -129,7 +140,8 @@ export function createVoiceConnection(
           return
         }
         microphone = captured
-        await room.localParticipant.publishTrack(captured, { source: Track.Source.Microphone })
+        publishing = room.localParticipant.publishTrack(captured, { source: Track.Source.Microphone })
+        await publishing
       }
       if (!closed) update({ muted })
     } catch (error) {
@@ -142,6 +154,7 @@ export function createVoiceConnection(
         update({ microphoneError: denied ? 'permission-denied' : 'unavailable' })
       }
     } finally {
+      publishing = undefined
       if (!closed) update({ micPending: false })
     }
   }

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { EventEmitter } from 'node:events'
 import { ConnectionState, RoomEvent, Track, type LocalAudioTrack, type Room } from 'livekit-client'
-import { createVoiceConnection, initialVoiceState } from '../src/audio/createVoiceConnection.ts'
+import { createVoiceConnection, initialVoiceState, type VoiceState } from '../src/audio/createVoiceConnection.ts'
+
+import { mountVoiceRoom, type VoiceRoomSlot } from '../src/audio/voiceRoomLifecycle.ts'
 
 function fixture() {
   const events = new EventEmitter()
@@ -18,7 +20,11 @@ function fixture() {
     canPlaybackAudio: true,
     connects: 0,
     disconnects: 0,
-    localParticipant: { async publishTrack() {} },
+    localParticipant: {
+      async publishTrack(): Promise<object | undefined> { return undefined },
+      getTrackPublication(): object | undefined { return undefined },
+      async unpublishTrack(track: LocalAudioTrack) { void track },
+    },
     async connect() {
       this.connects++
       this.state = ConnectionState.Connected
@@ -128,4 +134,88 @@ test('remote audio attaches once, resumes through a gesture and detaches on unsu
   voice.disconnect()
   assert.equal(removed, 2)
   assert.equal(detached, 2)
+})
+
+test('cleanup during publish stops capture immediately and removes a late publication', async () => {
+  const { voice, fake, mic, state } = fixture()
+  let finishPublish!: (publication: object) => void
+  const unpublished: LocalAudioTrack[] = []
+  fake.localParticipant.publishTrack = () => new Promise((resolve) => { finishPublish = resolve })
+  fake.localParticipant.unpublishTrack = async (track) => { unpublished.push(track) }
+  await voice.connect()
+  const publishing = voice.setMuted(false)
+  await Promise.resolve()
+  const closing = voice.disconnect()
+  let closed = false
+  void closing.then(() => { closed = true })
+  assert.equal(mic.stops, 1)
+  assert.equal(state().status, 'idle')
+  await Promise.resolve()
+  assert.equal(closed, false)
+  const publication = {}
+  fake.localParticipant.getTrackPublication = () => publication
+  finishPublish(publication)
+  await Promise.all([publishing, closing])
+  assert.deepEqual(unpublished, [mic])
+  assert.deepEqual(state(), initialVoiceState)
+})
+
+test('mount replay and replaced credentials wait for disposal and skip obsolete connection attempts', async () => {
+  const page = new EventTarget()
+  const slot: VoiceRoomSlot = { current: null, closing: Promise.resolve() }
+  const first = fixture()
+  const skipped = fixture()
+  const latest = fixture()
+  const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
+  let finishDisposal!: () => void
+  first.fake.dispose = () => new Promise((resolve) => { finishDisposal = resolve })
+
+  const replayCleanup = mountVoiceRoom(page, slot, () => skipped.voice, () => {})
+  replayCleanup()
+  const cleanupFirst = mountVoiceRoom(page, slot, () => first.voice, () => {})
+  await flush()
+  assert.equal(first.fake.connects, 1)
+  cleanupFirst()
+  const cleanupSkipped = mountVoiceRoom(page, slot, () => skipped.voice, () => {})
+  cleanupSkipped()
+  const cleanupLatest = mountVoiceRoom(page, slot, () => latest.voice, () => {})
+  await flush()
+  assert.equal(latest.fake.connects, 0)
+  finishDisposal()
+  await flush()
+  assert.equal(skipped.fake.connects, 0)
+  assert.equal(latest.fake.connects, 1)
+  cleanupLatest()
+  await slot.closing
+  assert.equal(latest.fake.disconnects, 1)
+  assert.equal(slot.current, null)
+})
+
+test('BFCache restore reports disconnected and waits for an explicit retry', async () => {
+  const page = new EventTarget()
+  const slot: VoiceRoomSlot = { current: null, closing: Promise.resolve() }
+  const first = fixture()
+  const next = fixture()
+  const states: VoiceState[] = []
+  const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
+  const restore = Object.assign(new Event('pageshow'), { persisted: true })
+  const stop = mountVoiceRoom(page, slot, () => first.voice, (state) => states.push(state))
+  await flush()
+  page.dispatchEvent(new Event('pagehide'))
+  page.dispatchEvent(restore)
+  assert.equal(states.at(-1)?.status, 'disconnected')
+  await flush()
+  assert.equal(first.fake.connects, 1)
+  assert.equal(first.fake.disconnects, 1)
+  assert.equal(slot.current, null)
+
+  stop()
+  const stopRetry = mountVoiceRoom(page, slot, () => next.voice, () => {})
+  await flush()
+  assert.equal(next.fake.connects, 1)
+  stopRetry()
+  const stateCount = states.length
+  page.dispatchEvent(new Event('pagehide'))
+  page.dispatchEvent(restore)
+  assert.equal(states.length, stateCount)
 })
