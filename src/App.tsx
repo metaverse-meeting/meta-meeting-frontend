@@ -1,373 +1,46 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import { CAMPUS_ART } from './assets/designAssets'
-import { GroupConversation } from './game/GroupConversation'
-import { GroupLobby } from './game/GroupLobby'
-import { AVAILABILITY_LABEL, INITIAL_LOBBY, readLobby, updateLobby } from './game/groupLobbyDemo'
-import { SafetyNotice } from './ui/SafetyNotice'
-import { safetyLog } from './game/safetyEvents'
-import { SHOW_SAFETY_DEMO } from './game/safetyDemo'
-import { Modal } from './ui/Modal'
-import { ChatPanel } from './chat/ChatPanel'
-import { WhisperPanel } from './chat/WhisperPanel'
-import './ui/plaza.css'
-import placesIcon from './assets/plaza/places.svg'
-import locationIcon from './assets/plaza/location.svg'
-import quotaHeart from './assets/plaza/quota-heart.svg'
-import { EMPTY_WHISPER, updateWhisper, type WhisperPeer } from './chat/whisperDemo'
-import { createMetaverseGame } from './metaverse/createMetaverseGame'
-import { createMultiplayer, type ChatEntry, type ConnectionInfo, type Multiplayer } from './metaverse/createMultiplayer'
-import { createStompMultiplayer } from './metaverse/createStompMultiplayer'
-import { CAMPUSES_BY_KEY, SPACES, type SpaceKey, type Interaction } from './metaverse/spaces'
-import { CAMPUSES } from './metaverse/roundPlaza'
-import { TouchPad } from './metaverse/TouchPad'
-import type { Position } from './metaverse/prototypeProtocol'
+import { lazy, Suspense } from 'react'
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router'
+import LandingPage from './pages/LandingPage'
+import EntryPage from './pages/EntryPage'
+import VerifyPage from './pages/onboarding/VerifyPage'
+import ProfilePage from './pages/onboarding/ProfilePage'
+import MicPage from './pages/onboarding/MicPage'
+import NotFoundPage from './pages/NotFoundPage'
+import { LOCAL_DEMO, type AppSession } from './session'
 
-const SERVER_URL = import.meta.env.VITE_PROTOTYPE_SOCKET_URL || 'http://127.0.0.1:3001'
-const USE_STOMP = import.meta.env.VITE_REALTIME_TRANSPORT === 'stomp'
-const CHAT_ENTRY_LIMIT = 100
-const SHOW_COORDINATES = new URLSearchParams(window.location.search).get('coords') === '1'
-const STATUS_LABEL = {
-  connecting: '연결 중',
-  connected: '연결됨',
-  disconnected: '연결 끊김',
+const MetaversePage = lazy(() => import('./pages/MetaversePage'))
+const INITIAL_SESSION: AppSession = { status: 'unavailable' }
+
+// 서버 세션과 개발 시연을 구분하는 메타버스 진입 판정
+function MetaverseRoute({ session }: { session: AppSession }) {
+  const authenticated = session.status === 'authenticated' ? session : undefined
+  if (!LOCAL_DEMO && !authenticated) {
+    return session.status === 'checking'
+      ? <main className="route-page"><p role="status">입장 상태 확인 중</p></main>
+      : <Navigate to="/entry" replace />
+  }
+  if (authenticated && !authenticated.onboardingComplete) return <Navigate to="/onboarding/verify" replace />
+
+  return <Suspense fallback={<main className="route-page"><p role="status">메타버스 불러오는 중</p></main>}>
+    <MetaversePage key={authenticated?.user.id} session={authenticated} />
+  </Suspense>
 }
 
-type AppDialog = Exclude<Interaction, { kind: 'portal' }> | { kind: 'places' | 'report' | 'support'; name: string }
-
-// 메타버스 화면과 공간별 UI 연결
-function App() {
-  const gameHost = useRef<HTMLDivElement>(null)
-  const game = useRef<ReturnType<typeof createMetaverseGame>>(null)
-  const multiplayer = useRef<Multiplayer>(null)
-  const chatFocused = useRef(false)
-  const activeSpace = useRef<SpaceKey>('plaza')
-  const dialogOpen = useRef(false)
-  const dialogElement = useRef<HTMLDialogElement>(null)
-  const [space, setSpace] = useState<SpaceKey>('plaza')
-  const [target, setTarget] = useState<Interaction>()
-  const [dialog, setDialog] = useState<AppDialog>()
-  const [plazaArtUnavailable, setPlazaArtUnavailable] = useState(false)
-  const [position, setPosition] = useState<Position | null>(null)
-  const [connection, setConnection] = useState<ConnectionInfo>({ status: 'connecting', count: 0 })
-  const [chat, setChat] = useState<ChatEntry[]>([])
-  const [credentials, setCredentials] = useState<{ token: string }>()
-  const groupCancelled = useRef(false)
-  const [groupExitRequested, setGroupExitRequested] = useState(false)
-  const [lobby, dispatchLobby] = useReducer(updateLobby, INITIAL_LOBBY)
-  const campusLobby = space === 'plaza' ? undefined : readLobby(lobby, space)
-  const groupInProgress = dialog?.kind === 'group' && campusLobby?.phase === 'started'
-  const tickingLobby = !!lobby.session && lobby.now < lobby.session.startsAt
-
-  const [nearbyPeer, setNearbyPeer] = useState<WhisperPeer>()
-  const [selectedPeer, setSelectedPeer] = useState<WhisperPeer>()
-  const [selectedNearby, setSelectedNearby] = useState(false)
-  const [whisper, dispatchWhisper] = useReducer(updateWhisper, EMPTY_WHISPER)
-  const whisperWasOpen = useRef(false)
-  const whisperPeer = whisper.session?.peer ?? selectedPeer
-
-  const setChatFocus = useCallback((focused: boolean) => {
-    chatFocused.current = focused
-    game.current?.setChatFocused(focused || dialogOpen.current)
-  }, [])
-
-  const focusGame = useCallback(() => {
-    gameHost.current?.focus({ preventScroll: true })
-  }, [])
-
-  const showPairSpace = useCallback((active: boolean) => game.current?.setPairView(active), [])
-
-  const checkNearby = useCallback((peer: WhisperPeer) => game.current?.isPeerNearby(peer.id) ?? false, [])
-
-  const requestWhisper = useCallback((peer: WhisperPeer) => {
-    const nearby = checkNearby(peer)
-    setSelectedPeer(peer)
-    setSelectedNearby(nearby)
-    dispatchWhisper({ type: 'request', peer, direction: 'outgoing', nearby, now: performance.now() })
-  }, [checkNearby])
-
-  // 포털과 그룹 복귀의 공통 공간 전환
-  const enterSpace = useCallback((destination: SpaceKey) => {
-    activeSpace.current = destination
-    setSelectedPeer(undefined)
-    dispatchWhisper({ type: 'end', notice: '' })
-    if (destination === 'plaza') multiplayer.current?.reconnect()
-    else multiplayer.current?.disconnect()
-    game.current?.enterSpace(destination)
-    chatFocused.current = false
-    setSpace(destination)
-    focusGame()
-  }, [focusGame])
-
-  useEffect(() => {
-    if (!tickingLobby) return
-    const interval = window.setInterval(() => {
-      if (dialogElement.current?.open) dispatchLobby({ type: 'tick', now: performance.now() })
-    }, 150)
-    return () => window.clearInterval(interval)
-  }, [tickingLobby])
-
-  // 모달 표시 및 Phaser 입력 잠금
-  const openDialog = useCallback((next: AppDialog) => {
-    if (dialogOpen.current) return
-    dialogOpen.current = true
-    game.current?.setChatFocused(true)
-    setDialog(next)
-  }, [])
-
-  function openSupport(kind: 'report' | 'support') {
-    if (dialogOpen.current) return
-    if (kind === 'report') safetyLog.record('report_opened')
-    openDialog({ kind, name: kind === 'report' ? '신고 안내' : '신고·문의' })
-  }
-
-  useEffect(() => {
-    if (whisperWasOpen.current && !whisper.session) safetyLog.record('whisper_ended')
-    whisperWasOpen.current = Boolean(whisper.session)
-  }, [whisper.session])
-
-  useEffect(() => {
-    if (!whisperPeer) return
-    const interval = window.setInterval(() => {
-      const nearby = checkNearby(whisperPeer)
-      setSelectedNearby(nearby)
-      const world = multiplayer.current?.getWorld()
-      const interrupted = !world?.self ? 'self' : !world.peers.has(whisperPeer.id) ? 'peer' : undefined
-      dispatchWhisper({ type: 'observe', nearby, interrupted, now: performance.now() })
-    }, 200)
-    return () => window.clearInterval(interval)
-  }, [checkNearby, whisperPeer])
-
-  useEffect(() => {
-    const host = gameHost.current
-    if (!host) return
-
-    let disposed = false
-    let failed = false
-    let pageLeaving = false
-    const onConnection = (info: ConnectionInfo) => {
-      if (disposed) return
-      setConnection(info)
-      if (activeSpace.current !== 'plaza' || pageLeaving) return
-      if (info.status === 'disconnected' && !failed) {
-        failed = true
-        safetyLog.record('connection_failed')
-      } else if (info.status === 'connected' && failed) {
-        failed = false
-        safetyLog.record('connection_restored')
-      }
-    }
-    // StrictMode 중복 초기화 방지
-    const frame = requestAnimationFrame(() => {
-      const onChatEntry = (entry: ChatEntry) => {
-        if (activeSpace.current !== 'plaza') return
-        setChat((current) => [...current.slice(1 - CHAT_ENTRY_LIMIT), entry])
-        if (entry.kind === 'message') game.current?.showChatBubble(entry)
-      }
-      multiplayer.current = USE_STOMP
-        ? createStompMultiplayer({
-          brokerURL: import.meta.env.VITE_STOMP_WS_URL || 'ws://localhost:8080/ws',
-          apiURL: import.meta.env.VITE_BACKEND_API_URL || 'http://localhost:8080/api/v1',
-          getAccessToken: () => credentials?.token,
-          onConnection,
-          onChatEntry,
-        })
-        : createMultiplayer(SERVER_URL, onConnection, onChatEntry)
-      game.current = createMetaverseGame(host, (nextPosition) => {
-        if (SHOW_COORDINATES && !disposed) setPosition(nextPosition)
-      }, multiplayer.current, USE_STOMP ? undefined : {
-        onTarget: setTarget,
-        onPlazaArtUnavailable: () => { if (!disposed) setPlazaArtUnavailable(true) },
-        onNearbyPeer: setNearbyPeer,
-        onSelectPeer: (peer) => {
-          setSelectedPeer(peer)
-          setSelectedNearby(checkNearby(peer))
-        },
-        onWhisper: requestWhisper,
-        onInteract: (interaction) => {
-          if (interaction.kind === 'portal') {
-            enterSpace(interaction.destination)
-          } else {
-            if (interaction.kind === 'group') dispatchLobby({ type: 'clearNotice' })
-            openDialog(interaction)
-          }
-        },
-      })
-      if (activeSpace.current !== 'plaza') {
-        multiplayer.current.disconnect()
-        game.current.enterSpace(activeSpace.current)
-      }
-      game.current.setChatFocused(chatFocused.current || dialogOpen.current)
-    })
-
-    // 페이지 이탈 시 연결 종료 및 뒤로가기 캐시 복원
-    const disconnect = () => {
-      pageLeaving = true
-      multiplayer.current?.disconnect()
-    }
-    const reconnect = (event: PageTransitionEvent) => {
-      pageLeaving = false
-      if (event.persisted && activeSpace.current === 'plaza') multiplayer.current?.reconnect()
-    }
-    window.addEventListener('pagehide', disconnect)
-    window.addEventListener('pageshow', reconnect)
-
-    return () => {
-      disposed = true
-      cancelAnimationFrame(frame)
-      window.removeEventListener('pagehide', disconnect)
-      window.removeEventListener('pageshow', reconnect)
-      multiplayer.current?.destroy()
-      game.current?.destroy()
-      multiplayer.current = null
-      game.current = null
-    }
-  }, [checkNearby, credentials, enterSpace, openDialog, requestWhisper])
-
-  // 모달 종료와 그룹 상태 및 입력 복원
-  function closeDialog() {
-    dialogOpen.current = false
-    chatFocused.current = false
-    setDialog(undefined)
-    game.current?.setChatFocused(false)
-    if (dialog?.kind === 'group') {
-      setGroupExitRequested(false)
-      dispatchLobby({ type: 'leave' })
-      if (campusLobby?.phase === 'started') {
-        safetyLog.record(groupCancelled.current ? 'group_cancelled_demo' : 'session_exited')
-        enterSpace('plaza')
-      } else if (lobby.session) {
-        safetyLog.record('group_wait_cancelled')
-      }
-      groupCancelled.current = false
-    }
-    focusGame()
-  }
-
+// 페이지 라우팅과 검증된 상위 세션 전달
+export default function App({ session = INITIAL_SESSION }: { session?: AppSession }) {
   return (
-    <main className={space === 'plaza' ? 'metaverse' : 'metaverse metaverse-campus'}>
-      <div
-        className="plaza-game"
-        ref={gameHost}
-        tabIndex={0}
-        aria-label={SPACES[space].name + ' 게임. 방향키 또는 WASD로 이동.'}
-        onPointerDown={focusGame}
-      />
-      <div className="hud-top">
-        <div className="plaza-hud-left">
-          <header className="plaza-info map-panel">
-            <h1><img src={locationIcon} width={28} height={28} alt="" />{SPACES[space].name}</h1>
-            {space === 'plaza' ? (
-              <>
-                <p role="status">서버 {STATUS_LABEL[connection.status]} · 접속 인원 {connection.count}명</p>
-                {plazaArtUnavailable && <p className="ui-status ui-error plaza-map-error" role="alert">광장 배경을 불러오지 못했습니다. 이동과 채팅은 계속 사용할 수 있습니다.</p>}
-                {connection.message && <p role="alert">{connection.message}</p>}
-                {connection.action === 'retry' && <button type="button" className="connection-retry ui-button" onClick={() => multiplayer.current?.reconnect()}>다시 연결</button>}
-              </>
-            ) : <p role="status">{CAMPUSES_BY_KEY[space].place} · {campusLobby && AVAILABILITY_LABEL[campusLobby.status]} (데모)</p>}
-            {!USE_STOMP && <p className="plaza-quota">
-              <span>남은 그룹 대화 <small>데모</small></span>
-              <span className="plaza-quota-hearts" role="img" aria-label={`남은 그룹 참여 ${lobby.remaining}회`}>
-                {Array.from({ length: INITIAL_LOBBY.remaining }, (_, index) => (
-                  <img key={index} src={quotaHeart} width={20} height={20} alt="" className={index < lobby.remaining ? undefined : 'quota-used'} />
-                ))}
-              </span>
-            </p>}
-            {SHOW_COORDINATES && position && <p>좌표 X {position.x}, Y {position.y}</p>}
-          </header>
-          {space === 'plaza' && <ChatPanel
-            covered={whisper.session?.phase === 'active'}
-            connected={connection.status === 'connected'}
-            entries={chat}
-            demoReplies={!USE_STOMP}
-            onReport={() => openSupport('report')}
-            onSend={(draft) => multiplayer.current?.sendChat(draft) ?? Promise.resolve('disconnected')}
-            onReturnToGame={focusGame}
-            onFocusChange={setChatFocus}
-          />}
-        </div>
-        {!USE_STOMP && <div className="place-menu map-panel">
-          <button type="button" onClick={() => openDialog({ kind: 'places', name: '대학별 장소 현황' })}><img src={placesIcon} width={24} height={24} alt="" />학교별 그룹 현황</button>
-          <button type="button" onClick={() => openSupport('support')}>신고·문의</button>
-        </div>}
-        {USE_STOMP && (
-          <form className="stomp-auth" onSubmit={(event) => {
-            event.preventDefault()
-            const form = event.currentTarget
-            const token = new FormData(form).get('accessToken')
-            if (typeof token !== 'string' || !token.trim()) return
-            setChat([])
-            setCredentials({ token: token.trim() })
-            form.reset()
-            focusGame()
-          }}>
-            <label>테스트 Access Token <input name="accessToken" type="password" autoComplete="off" required /></label>
-            <button type="submit">연결</button>
-            <button type="button" onClick={() => openSupport('support')}>신고·문의</button>
-          </form>
-        )}
-      </div>
-      <div className="hud-bottom">
-        {!dialog && (target || (nearbyPeer && !whisperPeer)) && <div className="interaction-options">
-          {target && <button className="interaction-hint map-panel" type="button" onClick={() => game.current?.interact()}>
-            <kbd>E</kbd><span>{target.name}</span>
-          </button>}
-          {nearbyPeer && !whisperPeer && (
-            <button className="interaction-hint map-panel" type="button" onClick={() => requestWhisper(nearbyPeer)}>
-              <kbd>Q</kbd><span>{nearbyPeer.nickname}에게 귓속말 시연</span>
-            </button>
-          )}
-        </div>}
-        <TouchPad onDirection={(pointer, direction) => game.current?.setTouchDirection(pointer, direction)} />
-      </div>
-      {space === 'plaza' && whisperPeer && <WhisperPanel peer={whisperPeer} nearby={selectedNearby} checkNearby={checkNearby} state={whisper}
-        dispatch={dispatchWhisper} onFocusChange={setChatFocus} onReturnToGame={focusGame} onClose={() => {
-          dispatchWhisper({ type: 'end', notice: '' })
-          setSelectedPeer(undefined)
-          focusGame()
-        }} onReport={() => openSupport('report')} />}
-      {dialog && (
-        <Modal dialogRef={dialogElement} title={dialog.name} className={dialog.kind === 'places' ? 'map-places-modal' : groupInProgress ? 'group-session-modal' : undefined} wide={dialog.kind === 'places' || dialog.kind === 'group'}
-          onRequestClose={groupInProgress ? () => setGroupExitRequested(true) : undefined}
-          onClose={closeDialog}>
-          {dialog.kind === 'places' && <div className="ui-stack">
-            <p className="ui-status">로컬 모집 시연 · 남은 일일 참여 {lobby.remaining}회</p>
-            <ul className="place-list ui-stack">
-              {CAMPUSES.map(({ key, name, place }) => {
-                const campus = readLobby(lobby, key)
-                return <li className="ui-card place-row" key={key}>
-                  <strong>{name}</strong>
-                  <span className="place-row-status">{AVAILABILITY_LABEL[campus.status]} · {campus.count}/4석</span>
-                  <div className="ui-muted">{place} · {campus.canJoin ? '참여 가능' :
-                    campus.status === 'open' && lobby.remaining === 0 ? '참여 횟수 소진' : '참여 불가'}</div>
-                </li>
-              })}
-            </ul>
-          </div>}
-          {dialog.kind === 'report' && <SafetyNotice initialKind="report" />}
-          {dialog.kind === 'support' && <SafetyNotice />}
-          {groupInProgress && campusLobby && lobby.session && <GroupConversation seats={campusLobby.seats} campusBackdrop={space === 'plaza' ? undefined : CAMPUS_ART[space]}
-            startedAt={lobby.session.startsAt} setIndex={INITIAL_LOBBY.remaining - lobby.remaining - 1}
-            exitRequested={groupExitRequested} onAskExit={() => setGroupExitRequested(true)} onStay={() => setGroupExitRequested(false)}
-            onExit={() => dialogElement.current?.close()} onPairSpace={showPairSpace}
-            onCancelDemo={SHOW_SAFETY_DEMO ? () => {
-              groupCancelled.current = true
-              dialogElement.current?.close()
-            } : undefined} />}
-          {dialog.kind === 'group' && !groupInProgress && space !== 'plaza' && campusLobby && <GroupLobby lobby={campusLobby}
-            remaining={lobby.remaining} notice={lobby.notice}
-            onJoin={(seat) => dispatchLobby({ type: 'join', campus: space, seat, now: performance.now() })}
-            onCancel={() => {
-              safetyLog.record('group_wait_cancelled')
-              dispatchLobby({ type: 'leave' })
-            }} onCancelDemo={SHOW_SAFETY_DEMO ? () => {
-              safetyLog.record('group_cancelled_demo')
-              dispatchLobby({ type: 'cancelDemo' })
-            } : undefined} />}
-          {dialog.kind === 'sign' && <p>{dialog.description}</p>}
-        </Modal>
-      )}
-    </main>
+    <BrowserRouter>
+      <Routes>
+        <Route element={<Outlet context={session} />}>
+          <Route index element={<LandingPage />} />
+          <Route path="entry" element={<EntryPage />} />
+          <Route path="onboarding/verify" element={<VerifyPage />} />
+          <Route path="onboarding/profile" element={<ProfilePage />} />
+          <Route path="onboarding/mic" element={<MicPage />} />
+          <Route path="metaverse" element={<MetaverseRoute session={session} />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
   )
 }
-
-export default App

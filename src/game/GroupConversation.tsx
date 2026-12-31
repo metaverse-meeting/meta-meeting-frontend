@@ -29,8 +29,6 @@ type VoiceStatus = { connection: 'unavailable'; muted: boolean }
 const VOICE_LABEL = { unavailable: '음성 미연결' }
 const PHASE_LABEL = { intro: '자기소개', select: '밸런스 질문', talk: '그룹 대화', vote: '다음 타임 투표', finished: '그룹 대화 완료' }
 const DEMO_INTROS = ['가벼운 일상 이야기를 좋아해요.', '여행과 맛집 이야기에 관심 있어요.', '새로운 취향을 알아가는 게 좋아요.', '산책하며 이야기하는 걸 좋아해요.']
-const QUICK = import.meta.env.DEV && new URLSearchParams(window.location.search).get('groupTime') === 'quick'
-const TIMING = QUICK ? GROUP_TIMINGS.quick : GROUP_TIMINGS.standard
 
 function clock(ms: number) {
   const seconds = Math.ceil(Math.max(0, ms) / 1000)
@@ -52,9 +50,11 @@ function MicControls({ voice, onToggle }: { voice: VoiceStatus; onToggle: () => 
 
 // 그룹 대화 타이머와 단계별 UI 연결
 export function GroupConversation({ seats, campusBackdrop, startedAt, setIndex, exitRequested, onAskExit, onStay, onExit, onPairSpace, onCancelDemo }: Props) {
+  const [quick] = useState(() => import.meta.env.DEV && new URLSearchParams(window.location.search).get('groupTime') === 'quick')
+  const timing = quick ? GROUP_TIMINGS.quick : GROUP_TIMINGS.standard
   const [state, dispatch] = useReducer(
-    (previous: GroupState, action: GroupAction) => advanceGroup(TIMING, previous, action),
-    startedAt, (now) => startGroupSession(now, TIMING),
+    (previous: GroupState, action: GroupAction) => advanceGroup(timing, previous, action),
+    startedAt, (now) => startGroupSession(now, timing),
   )
   const [profile, setProfile] = useState<number>()
   const [voice, setVoice] = useState<VoiceStatus>({ connection: 'unavailable', muted: true })
@@ -86,12 +86,12 @@ export function GroupConversation({ seats, campusBackdrop, startedAt, setIndex, 
         <div className="ui-actions"><button type="button" className="ui-button ui-primary" onClick={() => setInterrupted(false)}>가상 연결 복구</button></div>
       </section>}
       <div className="group-session-content" hidden={interrupted} inert={interrupted}>
-      {finished ? <PrivateConnectionDemo seats={seats} campusBackdrop={campusBackdrop} startedAt={state.time} quick={QUICK} interrupted={interrupted}
+      {finished ? <PrivateConnectionDemo seats={seats} campusBackdrop={campusBackdrop} startedAt={state.time} quick={quick} interrupted={interrupted}
         onExit={onExit} onPairSpace={onPairSpace} /> : <div
         className={'group-stage' + (campusBackdrop ? ' campus-stage' : '')}
         style={campusBackdrop ? { backgroundImage: 'url(' + campusBackdrop + ')' } : undefined}
       >
-        <p className="group-demo-label">{QUICK ? '개발용 압축 시간 · 자기소개 12초 / 타임 24초' : '실제 시간 기준 · 자기소개 2분 / 타임 5분'} · 로컬 데모</p>
+        <p className="group-demo-label">{quick ? '개발용 압축 시간 · 자기소개 12초 / 타임 24초' : '실제 시간 기준 · 자기소개 2분 / 타임 5분'} · 로컬 데모</p>
         <div className="group-stage-head">
           <div className="group-progress">
             <h3 data-screen-title tabIndex={-1}>{PHASE_LABEL[state.phase]}</h3>
