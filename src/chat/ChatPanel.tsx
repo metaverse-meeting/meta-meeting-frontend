@@ -1,5 +1,3 @@
-import chatIcon from '../assets/plaza/chat.svg'
-import collapseIcon from '../assets/plaza/collapse.svg'
 import sendIcon from '../assets/plaza/send.svg'
 import replyClose from '../assets/plaza/reply-close.svg'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -18,6 +16,10 @@ type LocalReply = ReplyTarget & { target: ReplyTarget; own: boolean }
 
 type Props = {
   covered?: boolean
+  expanded: boolean
+  onOpen: () => void
+  onClose: () => void
+  onUnreadChange: (count: number) => void
   connected: boolean
   entries: ChatEntry[]
   demoReplies?: boolean
@@ -28,7 +30,7 @@ type Props = {
 }
 
 // 공개 채팅 입력과 로컬 답글·알림 표시
-export function ChatPanel({ covered, connected, entries, demoReplies, onReport, onSend, onFocusChange, onReturnToGame }: Props) {
+export function ChatPanel({ covered, expanded, onOpen, onClose, onUnreadChange, connected, entries, demoReplies, onReport, onSend, onFocusChange, onReturnToGame }: Props) {
   const log = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const focusOnOpen = useRef(false)
@@ -38,10 +40,11 @@ export function ChatPanel({ covered, connected, entries, demoReplies, onReport, 
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-  const [expanded, setExpanded] = useState(true)
   const [replyTarget, setReplyTarget] = useState<ReplyTarget>()
   const [replies, setReplies] = useState<LocalReply[]>([])
-  const [notice, setNotice] = useState<{ count: number; target: ReplyTarget }>()
+  const [notice, setNotice] = useState<{ count: number; target: ReplyTarget; replyId: string }>()
+
+  useEffect(() => { onUnreadChange(notice?.count ?? 0) }, [notice, onUnreadChange])
 
   useEffect(() => {
     // 게임 조작 중 Enter 채팅 단축키
@@ -55,13 +58,13 @@ export function ChatPanel({ covered, connected, entries, demoReplies, onReport, 
         input.current?.focus({ preventScroll: true })
       } else {
         focusOnOpen.current = true
-        setExpanded(true)
+        onOpen()
       }
     }
     if (covered) return
     window.addEventListener('keydown', openChat)
     return () => window.removeEventListener('keydown', openChat)
-  }, [covered, expanded])
+  }, [covered, expanded, onOpen])
 
   useEffect(() => {
     if (!expanded) return
@@ -76,7 +79,7 @@ export function ChatPanel({ covered, connected, entries, demoReplies, onReport, 
   function appendReply(target: ReplyTarget, own: boolean, text: string) {
     const entry = { id: 'local-reply-' + ++replySequence.current, nickname: own ? '나' : '시연 참가자', text, target, own }
     setReplies((current) => [...current.slice(-49), entry])
-    if (!own) setNotice((current) => ({ count: (current?.count ?? 0) + 1, target }))
+    if (!own) setNotice((current) => ({ count: (current?.count ?? 0) + 1, target, replyId: entry.id }))
   }
 
   function selectReply(target: ReplyTarget) {
@@ -116,28 +119,27 @@ export function ChatPanel({ covered, connected, entries, demoReplies, onReport, 
   }
 
   return (
-    <section className="chat-panel map-panel" hidden={covered} aria-labelledby="chat-title">
+    <section id="plaza-chat" className="chat-panel map-panel" hidden={covered || !expanded} aria-labelledby="chat-title">
       <div className="chat-heading">
-        <h2 id="chat-title"><img src={chatIcon} width={24} height={24} alt="" />전체 채팅</h2>
-        {notice && <button className="ui-button" type="button" onClick={() => {
-          setExpanded(true)
-          setNotice(undefined)
-        }}>시연 답글 {notice.count}건 확인</button>}
-        <button className="ui-button chat-toggle" type="button" aria-expanded={expanded} aria-controls="chat-content" onClick={() => {
-          if (expanded) onReturnToGame()
-          setExpanded(!expanded)
-        }}>
-          <img src={collapseIcon} width={24} height={24} alt="" />
-          <span className="map-control-label">{expanded ? '접기' : '펼치기'}</span>
+        <h2 id="chat-title">전체 채팅</h2>
+        <button className="ui-button plaza-panel-close" type="button" aria-label="전체 채팅 닫기" onClick={onClose}>
+          <img src={replyClose} width={20} height={20} alt="" />
         </button>
       </div>
-      {notice && <span className="chat-reply-status" role="status">내 글에 시연 답글이 왔습니다. 대상: {notice.target.text}</span>}
-      <div id="chat-content" className="chat-content" hidden={!expanded}>
+      {notice && <button type="button" className="chat-reply-alert ui-button" onClick={() => {
+        const reply = document.getElementById(notice.replyId)
+        const original = document.getElementById(notice.target.id)
+        const destination = original ?? reply
+        destination?.scrollIntoView({ block: 'nearest' })
+        destination?.focus({ preventScroll: true })
+        setNotice(undefined)
+      }}>내 글의 시연 답글 {notice.count}건 보기</button>}
+      <div id="chat-content" className="chat-content">
         <div ref={log} className="chat-log ui-focus" role="log" aria-labelledby="chat-title" tabIndex={0}>
           {entries.length === 0 && replies.length === 0 ? <p>아직 메시지가 없습니다.</p> : (
             <ul>
               {entries.map((entry) => (
-                <li key={entry.id} className={entry.kind === 'message' ? (entry.own ? 'chat-own' : '') : 'chat-notice'}>
+                <li key={entry.id} id={entry.id} tabIndex={-1} className={entry.kind === 'message' ? (entry.own ? 'chat-own' : '') : 'chat-notice'}>
                   {entry.kind === 'message' ? (
                     <><strong>{entry.nickname}{entry.own && ' (나)'}</strong><div>{entry.text}</div>
                       {demoReplies && <div className="chat-entry-actions">
@@ -152,7 +154,7 @@ export function ChatPanel({ covered, connected, entries, demoReplies, onReport, 
                   )}
                 </li>
               ))}
-              {replies.map((entry) => <li key={entry.id} className={entry.own ? 'chat-own' : ''}>
+              {replies.map((entry) => <li key={entry.id} id={entry.id} tabIndex={-1} className={entry.own ? 'chat-thread-reply chat-own' : 'chat-thread-reply'}>
                 <strong>{entry.nickname} · 로컬 답글</strong>
                 <div className="chat-reply-reference">↳ {entry.target.nickname} · {entry.target.text}</div>
                 <div>{entry.text}</div>
