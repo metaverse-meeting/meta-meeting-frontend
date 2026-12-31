@@ -12,7 +12,11 @@
   --chat-width: clamp(232px, 31vw, 284px);
   font-family: var(--ui-font);
 }
-.metaverse .hud-top { top: clamp(10px, 1.7vw, 24px); }
+.metaverse .hud-top { top: max(clamp(10px, 1.7vw, 24px), var(--safe-top)); }
+@media (max-height: 480px) {
+  .metaverse .hud-top { bottom: max(var(--hud-inset), var(--safe-bottom)); }
+  .plaza-hud-left { max-height: 100%; overflow-y: auto; padding-bottom: 4px; }
+}
 
 /* Figma 픽셀 면과 광장 오버레이 */
 .metaverse .map-panel,
@@ -104,7 +108,7 @@
 
 .ui-modal.map-places-modal {
   position: fixed;
-  inset: var(--hud-inset) var(--hud-inset) auto auto;
+  inset: max(var(--hud-inset), var(--safe-top)) max(var(--hud-inset), var(--safe-right)) auto auto;
   width: min(284px, calc(100% - 2 * var(--hud-inset)));
   margin: 0;
   box-shadow: none;
@@ -168,11 +172,11 @@
   transform: translate(50%, -50%);
 }
 .metaverse .whisper-panel[data-phase='active'] {
-  top: var(--hud-inset);
+  top: max(var(--hud-inset), var(--safe-top));
   right: auto;
-  left: var(--hud-inset);
+  left: max(var(--hud-inset), var(--safe-left));
   width: min(380px, calc(100vw - 2 * var(--hud-inset)));
-  max-height: calc(100dvh - 2 * var(--hud-inset));
+  max-height: calc(100dvh - max(var(--hud-inset), var(--safe-top)) - max(var(--hud-inset), var(--safe-bottom)));
 }
 .whisper-panel .whisper-log { max-height: min(32dvh, 250px); justify-items: start; }
 .whisper-log .whisper-own, .whisper-log .whisper-other {

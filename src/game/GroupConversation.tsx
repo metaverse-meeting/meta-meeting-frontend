@@ -85,7 +85,7 @@ export function GroupConversation({ seats, campusBackdrop, startedAt, setIndex, 
         <p>현재 단계와 마감 시각을 유지합니다. 복구하면 진행 중인 단계가 표시됩니다.</p>
         <div className="ui-actions"><button type="button" className="ui-button ui-primary" onClick={() => setInterrupted(false)}>가상 연결 복구</button></div>
       </section>}
-      <div hidden={interrupted} inert={interrupted}>
+      <div className="group-session-content" hidden={interrupted} inert={interrupted}>
       {finished ? <PrivateConnectionDemo seats={seats} campusBackdrop={campusBackdrop} startedAt={state.time} quick={QUICK} interrupted={interrupted}
         onExit={onExit} onPairSpace={onPairSpace} /> : <div
         className={'group-stage' + (campusBackdrop ? ' campus-stage' : '')}
