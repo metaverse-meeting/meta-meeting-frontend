@@ -86,3 +86,17 @@
 ### 온보딩 변경 범위
 
 확인 시점에 [PR #30](https://github.com/metaverse-meeting/meta-meeting-frontend/pull/30)은 열려 있었다. 양쪽 브랜치에서 변경한 공통 파일은 기존 Phase 3-0 커밋의 README.md와 docs/TASKS.md다. 이번 추가 변경 파일인 docs/INTEGRATION.md는 PR #30과 겹치지 않는다.
+
+## Phase 3-1 공통 음성 모듈
+
+`src/audio/createVoiceConnection.ts`와 `useVoiceRoom.ts`는 LiveKit JavaScript SDK를 통해 승인된 방의 음성을 연결한다. 그룹과 1:1 화면은 기존 세션 상태를 유지한다. LiveKit 참가자 `identity`와 서비스 사용자 ID의 매핑, 토큰 발급·갱신·철회, 재접속 권한은 백엔드 협의 대상이다.
+
+- 승인된 음성 화면에서 `useVoiceRoom(credentials)`를 한 번 호출한다. `VoiceRoomCredentials`의 `url`과 `participantToken`은 인메모리 클라이언트 입력 타입이다. 발급 전, 권한 철회 또는 세션 종료 시 `null`을 전달한다.
+- `status`로 연결·재연결·실패·종료 상태를 렌더링한다. 마이크는 음소거로 시작한다. 사용자 버튼에서 `setMuted(false)`를 호출하면 마이크 접근을 요청한다. `micPending`으로 버튼 중복 조작을 막고 `microphoneError`로 권한 거부와 장치·발행 오류를 구분한다. 마이크 접근에는 HTTPS 또는 localhost가 필요하다.
+- `needsPlaybackGesture`가 참이면 “소리 켜기” 버튼의 클릭·탭 핸들러에서 `startAudio()`를 직접 호출한다. `speakingIdentities`는 서버가 승인한 룸의 발화 참가자 식별자 목록이다.
+- 일시 단절에는 SDK 재연결 상태를 표시한다. 재연결이 끝내 실패하면 서버 권한 확인 후 새 자격 증명을 전달한다. `retry()`는 현재 자격 증명이 여전히 유효할 때만 사용한다. 화면 이탈과 자격 증명 교체 시 트랙과 이벤트를 정리한다.
+- 서버 토큰 및 테스트 방이 준비되기 전까지 로컬 그룹·1:1 데모는 기존 시연 상태를 사용한다. 단위 테스트는 장치 허용·거부와 오디오 이벤트를 대역으로 재현한다. 실제 브라우저 장치 및 사용자 간 음성 통신은 미검증이다.
+
+[LiveKit JavaScript SDK 공식 문서](https://docs.livekit.io/reference/client-sdk-js/)
+
+BFCache로 돌아오면 이전 음성방은 종료 상태로 표시된다. 현재 세션 권한을 다시 확인하고 새 자격 증명을 전달하거나 기존 토큰이 유효한 경우 사용자가 다시 연결하도록 안내한다. 자격 증명 교체 및 재시도는 이전 방과 발행 중이던 트랙의 정리가 끝난 뒤 시작한다.
