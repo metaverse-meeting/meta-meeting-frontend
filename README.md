@@ -104,7 +104,7 @@ Spring 검증 시 팀에서 제공한 환경과 온보딩 완료 테스트 계�
 | `/metaverse` | 메타버스 담당 · `src/pages/MetaversePage.tsx`와 기존 하위 모듈 |
 | 그 외 | 페이지 없음 안내 |
 
-`src/App.tsx`는 팀 공통 라우팅과 세션 경계다. 운영 빌드에서는 서버 세션과 온보딩을 확인하기 전 메타버스에 진입할 수 없다. 현재 인증 API 연동은 대기 중이며 개발 서버에서만 기존 로컬 시연 경로가 열린다. 정적 호스팅에서는 앱 경로의 직접 접근·새로고침을 위해 `index.html`로 SPA fallback을 설정한다. [React Router SPA 배포](https://reactrouter.com/how-to/spa)
+`src/App.tsx`는 팀 공통 라우팅과 세션 경계다. 운영 빌드에서는 서버 세션과 온보딩을 확인하기 전 메타버스에 진입할 수 없다. 현재 인증 API 연동은 대기 중이며 개발 서버에서만 기존 로컬 시연 경로가 열린다. 온보딩의 서버 응답은 개발 서버에서만 `src/pages/onboarding/onboardingDemo.ts`가 대신하며 화면 왼쪽 아래에 시연용 코드를 안내한다. 운영 빌드는 시연 응답 없이 서버 준비 안내를 표시한다. 참가 신청 버튼은 `VITE_APPLICATION_FORM_URL`에 외부 폼 주소를 넣으면 활성화된다. 정적 호스팅에서는 앱 경로의 직접 접근·새로고침을 위해 `index.html`로 SPA fallback을 설정한다. [React Router SPA 배포](https://reactrouter.com/how-to/spa)
 
 ## 팀 협업
 
