@@ -89,3 +89,16 @@
   .lobby-logo { margin-bottom: 4px; width: 44px; height: auto; }
   .lobby-participation { margin-top: max(10px, var(--safe-top)); max-height: calc(100% - max(10px, var(--safe-top))); }
 }
+
+/* 캠퍼스 장소 카드와 대기 메뉴의 픽셀 면 */
+.lobby-participation { position: relative; padding: clamp(12px, 1.65vw, 24px); }
+.lobby-place-title { display: flex; gap: 8px; justify-content: space-between; align-items: center; }
+.lobby-place-count { flex: none; background: #dff6ea; color: var(--ui-accent-ink); padding: 6px 10px; font-size: 14px; clip-path: var(--map-pixel-sm); }
+.lobby-place-card details { background: var(--map-flat); clip-path: var(--map-pixel-sm); }
+.lobby-chat { clip-path: var(--map-pixel-lg); padding: 12px; }
+.lobby-chat h4 { margin: 0; padding: 0 0 8px; border-bottom: 1px solid var(--ui-border); }
+.lobby-menu button:is(:hover, [aria-expanded='true']):not(:disabled) { background: var(--map-flat-hover); clip-path: var(--map-pixel-sm); }
+@media (max-height: 520px) {
+  .lobby-participation { padding: 12px; }
+  .lobby-place-count { font-size: 12px; }
+}

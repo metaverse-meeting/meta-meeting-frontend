@@ -397,7 +397,8 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
           focusGame()
         }} onReport={() => openSupport('report')} />}
       {dialog && (
-        <Modal dialogRef={dialogElement} title={dialog.name} className={groupInProgress ? 'group-session-modal' : dialog.kind === 'group' ? 'group-lobby-modal' : undefined} wide={dialog.kind === 'group'}
+        <Modal dialogRef={dialogElement} title={dialog.name} className={groupInProgress ? 'group-session-modal' : dialog.kind === 'group' ? 'group-lobby-modal' :
+          dialog.kind === 'report' || dialog.kind === 'support' || dialog.kind === 'exit' ? 'metaverse-notice-modal' : undefined} wide={dialog.kind === 'group'}
           onRequestClose={dialog.kind === 'group' ? groupInProgress ? () => setGroupExitRequested(true) : requestGroupClose : undefined}
           onClose={closeDialog}>
           {dialog.kind === 'report' && <SafetyNotice initialKind="report" />}

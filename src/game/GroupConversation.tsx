@@ -82,6 +82,7 @@ export function GroupConversation({ seats, campusName, speakingSeats = [], campu
   const ownIndex = seats.findIndex((seat) => seat.own)
   const participantOrder = seats.map((_, index) => index).sort((a, b) => Number(b === ownIndex) - Number(a === ownIndex))
   const roundEnding = isRoundEnding(timing, state)
+  const firstSpeakerSeat = state.firstSpeaker === undefined ? undefined : participantOrder[state.firstSpeaker]
   const question = GROUP_QUESTION_SETS[setIndex % GROUP_QUESTION_SETS.length][state.question]
   useScreenFocus(root, exitRequested ? 'exit' : interrupted ? 'interrupted' : state.phase + ':' + state.round)
 
@@ -96,7 +97,7 @@ export function GroupConversation({ seats, campusName, speakingSeats = [], campu
   }, [exitRequested])
 
   return (
-    <div className={'group-session ui-stack' + (campusPreview ? ' group-session-preview' : '')} ref={root}>
+    <div className={'group-session ui-stack' + (campusPreview ? ' group-session-preview' : '')} data-group-complete={finished || undefined} ref={root}>
       {interrupted && <section className="ui-status ui-stack">
         <h3 data-screen-title tabIndex={-1}>가상 상대 연결 끊김</h3>
         <p>현재 단계와 마감 시각을 유지합니다. 복구하면 진행 중인 단계가 표시됩니다.</p>
@@ -126,18 +127,18 @@ export function GroupConversation({ seats, campusName, speakingSeats = [], campu
           <div className="group-choices">
             {([['A', question.a], ['B', question.b], ['skip', '선택 안 함']] as const).map(([choice, label]) => (
               <button key={choice} type="button" className="ui-button ui-choice" data-choice={choice} aria-pressed={state.ownChoice === choice} onClick={() => dispatch({ type: 'choose', choice, now: performance.now() })}>
-                {choice === 'skip' ? label : <><span className="group-choice-key">{choice}.</span><span>{label}</span></>}
+                {choice === 'skip' ? label : <><span className="group-choice-key">{choice}</span><span>{label}</span></>}
               </button>
             ))}
           </div>
         </section>}
         {state.phase === 'talk' && <section className="group-question ui-stack">
           <div className="group-question-prompt"><strong>{question.prompt}</strong></div>
+          <p className="group-talk-guide">자유롭게 이야기해 봐요.</p>
           <div className="group-choices group-answer-summary">
-            <p className="ui-card" data-choice="A"><strong>A.</strong> {question.a}</p>
-            <p className="ui-card" data-choice="B"><strong>B.</strong> {question.b}</p>
+            <p className="ui-card" data-choice="A"><span className="group-choice-key">A</span><strong>{question.a}</strong>{state.choices?.[0] === 'A' && <span className="group-own-choice">내 선택</span>}</p>
+            <p className="ui-card" data-choice="B"><span className="group-choice-key">B</span><strong>{question.b}</strong>{state.choices?.[0] === 'B' && <span className="group-own-choice">내 선택</span>}</p>
           </div>
-          {state.firstSpeaker !== undefined && <p className="ui-status" role="status">첫 발화자 · {seats[participantOrder[state.firstSpeaker]]?.guest?.nickname}</p>}
           {state.continuing && <p className="ui-status" role="status">같은 질문을 이어갑니다. 다음 질문 {state.voteResult?.next}표 / 이어가기 {state.voteResult?.keep}표</p>}
           <details className="ui-card" key={state.question}><summary>후속 질문 보기</summary><p>{question.followUp}</p></details>
         </section>}
@@ -161,6 +162,7 @@ export function GroupConversation({ seats, campusName, speakingSeats = [], campu
               {(state.phase === 'intro' || profile === index) && <div className="group-profile-card ui-card">
                 <GroupProfile school={campusName} index={index} />
               </div>}
+              {firstSpeakerSeat === index && <span className="group-speaker-badge" role="status">먼저 이야기</span>}
               {speakingSeats.includes(index) && <span className="group-choice-result">말하는 중</span>}
               {choice && <div className="group-choice-result">{CHOICE_LABEL[choice]}</div>}
               <button type="button" className="group-avatar ui-focus" aria-label={nickname + ' 프로필 확인'} aria-expanded={profile === index && state.phase !== 'intro'}
@@ -193,7 +195,7 @@ export function GroupConversation({ seats, campusName, speakingSeats = [], campu
             onStay()
             root.current?.querySelector<HTMLElement>('[data-screen-title]')?.focus({ preventScroll: true })
           }}>계속하기</button>
-          <button type="button" className="ui-button ui-primary" onClick={onExit}>종료하고 광장으로</button>
+          <button type="button" className="ui-button ui-accent" onClick={onExit}>종료하고 광장으로</button>
         </div>
       </section>}
     </div>
