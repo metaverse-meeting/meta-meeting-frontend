@@ -6,3 +6,86 @@
 .lobby-seat img { max-width: 100%; height: auto; }
 .lobby-empty-seat { display: block; width: 44px; height: 44px; border: 2px dashed var(--ui-border); border-radius: var(--ui-radius); }
 .lobby-seat-choice { display: flex; flex-wrap: wrap; gap: var(--ui-gap); margin: 0; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); }
+
+/* 대기실 장소 카드와 로컬 채팅 패널 */
+.lobby-place-card { background: var(--ui-surface); box-shadow: 0 4px 0 #3a34453b; }
+.lobby-place-card p { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ui-muted); }
+.lobby-place-card h3 { margin: 4px 0 10px; font-size: 24px; }
+.lobby-place-card details { padding: 8px 12px; background: var(--ui-card); }
+.lobby-place-card ol { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 6px 0; }
+.lobby-chat-layout { display: flex; align-items: start; gap: 8px; }
+.lobby-chat-toggle { display: inline-flex; align-items: center; gap: 4px; }
+.lobby-chat { width: min(300px, 100%); min-width: 0; background: var(--ui-surface); }
+.lobby-chat p { overflow-wrap: anywhere; margin: 4px 0; }
+.lobby-chat-log { max-height: min(120px, 22dvh); overflow: auto; }
+.lobby-chat .ui-form-row { margin-top: 8px; }
+
+.ui-modal.group-lobby-modal {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  max-height: 100dvh;
+  height: 100dvh;
+  margin: 0;
+  border-radius: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  pointer-events: none;
+}
+.ui-modal.group-lobby-modal::backdrop { background: transparent; }
+.group-lobby-modal .ui-modal-header {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.group-lobby-modal .ui-modal-body { padding: 0; flex: 1; }
+.group-lobby-modal .ui-modal-footer {
+  padding: 4px max(12px, var(--safe-right)) max(12px, var(--safe-bottom));
+  border: 0;
+}
+.group-lobby-modal .ui-modal-footer button { pointer-events: auto; }
+.lobby-flow {
+  display: grid;
+  grid-template-columns: calc(80px + var(--safe-left)) minmax(0, 1fr) minmax(285px, 360px);
+  grid-template-rows: minmax(0, 1fr);
+  column-gap: 12px;
+  height: 100%;
+  padding-inline-end: max(24px, var(--safe-right));
+}
+.lobby-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: max(24px, var(--safe-top)) 4px 12px max(4px, var(--safe-left));
+  background: var(--ui-surface);
+  box-shadow: 4px 0 #3a34453b;
+  pointer-events: auto;
+}
+.lobby-logo { margin-bottom: 30px; }
+.lobby-menu .ui-button { display: grid; justify-items: center; padding-inline: 4px; min-width: 66px; }
+.lobby-menu-end { margin-top: auto; display: grid; gap: 4px; }
+.lobby-left { display: grid; align-content: start; min-width: 0; padding-top: max(96px, var(--safe-top)); }
+.lobby-left > * { pointer-events: auto; }
+.lobby-participation {
+  align-self: start;
+  margin-top: max(24px, var(--safe-top));
+  background: var(--ui-surface);
+  max-height: calc(100% - max(24px, var(--safe-top)));
+  overflow: auto;
+  box-sizing: border-box;
+  pointer-events: auto;
+}
+.lobby-participation .lobby-place-card { padding: 0; box-shadow: none; }
+@media (max-height: 520px) {
+  .lobby-flow { grid-template-columns: calc(66px + var(--safe-left)) minmax(0, 1fr) minmax(250px, 320px); gap: 8px; padding-inline-end: max(10px, var(--safe-right)); }
+  .lobby-menu, .lobby-left { padding-top: max(10px, var(--safe-top)); }
+  .lobby-menu .ui-button { min-width: 56px; font-size: 12px; }
+  .lobby-logo { margin-bottom: 4px; width: 44px; height: auto; }
+  .lobby-participation { margin-top: max(10px, var(--safe-top)); max-height: calc(100% - max(10px, var(--safe-top))); }
+}
