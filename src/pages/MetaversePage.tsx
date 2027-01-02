@@ -1,3 +1,6 @@
+import guideCampus from '../assets/campus-ui/guide-campus.png'
+import guideGroup from '../assets/campus-ui/guide-group.png'
+import guidePair from '../assets/campus-ui/guide-pair.png'
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { CAMPUS_ART } from '../assets/designAssets'
 import { GroupConversation } from '../game/GroupConversation'
@@ -36,7 +39,34 @@ const STATUS_LABEL = {
   disconnected: '연결 끊김',
 }
 
-type AppDialog = Exclude<Interaction, { kind: 'portal' }> | { kind: 'report' | 'support' | 'exit' | 'connections'; name: string }
+type AppDialog = { kind: 'group' | 'report' | 'support' | 'exit' | 'connections' | 'welcome'; name: string }
+type CampusKey = Exclude<SpaceKey, 'plaza'>
+type PlaceNotice = { campus: CampusKey; phase: 'enter' | 'place' | 'exit' }
+const WELCOME_KEY = 'sseomple.plaza-guide.v1'
+let welcomeSeen = false
+const GUIDE_STEPS = [
+  [guideCampus, '학교 장소 입장', '광장에서 마음에 드는 학교 입구로 들어가요.'],
+  [guideGroup, '넷이서 밸런스 게임', '자기소개를 하고, 질문에 답하며 음성으로 이야기해요.'],
+  [guidePair, '둘이서 1:1 대화', '서로 선택하면 둘이서 5분 더 이야기해요.'],
+] as const
+
+// 로컬 최초 광장 입장 여부
+function shouldShowWelcome() {
+  if (welcomeSeen) return false
+  try { return localStorage.getItem(WELCOME_KEY) !== 'seen' } catch { return true }
+}
+
+// 첫 입장 안내 이미지와 사용 흐름
+function PlazaWelcome({ onStart }: { onStart: () => void }) {
+  return <div className="plaza-welcome">
+    <ol>{GUIDE_STEPS.map(([art, title, description], index) => <li key={title}>
+      <img src={art} width={256} height={156} alt="" />
+      <div><h3><span>{index + 1}</span>{title}</h3><p>{description}</p></div>
+    </li>)}</ol>
+    <p className="plaza-welcome-tip"><span aria-hidden="true">ⓘ</span> 광장에서 전체 채팅이나 귓속말로 바로 이야기해도 좋아요.</p>
+    <button className="ui-button ui-primary" type="button" onClick={onStart}>시작하기</button>
+  </div>
+}
 
 // 메타버스 화면과 공간별 UI 연결
 function MetaversePage({ session }: { session?: MetaverseSession }) {
@@ -48,11 +78,13 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
   const multiplayer = useRef<Multiplayer>(null)
   const chatFocused = useRef(false)
   const activeSpace = useRef<SpaceKey>('plaza')
-  const dialogOpen = useRef(false)
   const dialogElement = useRef<HTMLDialogElement>(null)
   const [space, setSpace] = useState<SpaceKey>('plaza')
   const [target, setTarget] = useState<Interaction>()
-  const [dialog, setDialog] = useState<AppDialog>()
+  const [dialog, setDialog] = useState<AppDialog | undefined>(() => LOCAL_DEMO && !useStomp && shouldShowWelcome()
+    ? { kind: 'welcome', name: '썸플은 이렇게 즐겨요!' } : undefined)
+  const dialogOpen = useRef(Boolean(dialog))
+  const [placeNotice, setPlaceNotice] = useState<PlaceNotice>()
   const [plazaArtUnavailable, setPlazaArtUnavailable] = useState(false)
   const [position, setPosition] = useState<Position | null>(null)
   const [connection, setConnection] = useState<ConnectionInfo>({ status: 'connecting', count: 0 })
@@ -61,7 +93,6 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
   const [chat, setChat] = useState<ChatEntry[]>([])
   const [credentials, setCredentials] = useState<{ token: string }>()
   const groupCancelled = useRef(false)
-  const groupCloseTime = useRef<number>(undefined)
   const [groupExitRequested, setGroupExitRequested] = useState(false)
   const [lobby, dispatchLobby] = useReducer(updateLobby, INITIAL_LOBBY)
   const campusLobby = space === 'plaza' ? undefined : readLobby(lobby, space)
@@ -97,6 +128,14 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
 
   // 포털과 그룹 복귀의 공통 공간 전환
   const enterSpace = useCallback((destination: SpaceKey) => {
+    const origin = activeSpace.current
+    if (origin === destination) return
+    const now = performance.now()
+    if (origin !== 'plaza') dispatchLobby({ type: 'leave', now })
+    if (destination !== 'plaza') {
+      dispatchLobby({ type: 'clearNotice' })
+      setPlaceNotice({ campus: destination, phase: 'enter' })
+    } else if (origin !== 'plaza') setPlaceNotice({ campus: origin, phase: 'exit' })
     activeSpace.current = destination
     setPanel(undefined)
     setUnread(0)
@@ -105,18 +144,25 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
     if (destination === 'plaza') multiplayer.current?.reconnect()
     else multiplayer.current?.disconnect()
     game.current?.enterSpace(destination)
-    chatFocused.current = false
+    setChatFocus(false)
     setSpace(destination)
     focusGame()
-  }, [focusGame])
+  }, [focusGame, setChatFocus])
 
   useEffect(() => {
     if (!tickingLobby) return
     const interval = window.setInterval(() => {
-      if (dialogElement.current?.open) dispatchLobby({ type: 'tick', now: performance.now() })
+      dispatchLobby({ type: 'tick', now: performance.now() })
     }, 150)
     return () => window.clearInterval(interval)
   }, [tickingLobby])
+
+  useEffect(() => {
+    if (!placeNotice) return
+    const timer = window.setTimeout(() => setPlaceNotice(placeNotice.phase === 'enter'
+      ? { ...placeNotice, phase: 'place' } : undefined), placeNotice.phase === 'enter' ? 850 : 1600)
+    return () => window.clearTimeout(timer)
+  }, [placeNotice])
 
   // 사이드바 패널 전환과 입력 포커스 복원
   function togglePanel(next: 'chat' | 'places') {
@@ -132,6 +178,15 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
     game.current?.setChatFocused(true)
     setDialog(next)
   }, [])
+
+  useEffect(() => {
+    if (space === 'plaza' || campusLobby?.phase !== 'started' || dialog) return
+    // 진행 확정 이후 그룹 모달 표시
+    const frame = requestAnimationFrame(() => {
+      if (activeSpace.current === space) openDialog({ kind: 'group', name: CAMPUSES_BY_KEY[space].place })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [space, campusLobby?.phase, dialog, openDialog])
 
   function openSupport(kind: 'report' | 'support') {
     if (dialogOpen.current) return
@@ -203,12 +258,7 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
         },
         onWhisper: requestWhisper,
         onInteract: (interaction) => {
-          if (interaction.kind === 'portal') {
-            enterSpace(interaction.destination)
-          } else {
-            if (interaction.kind === 'group') dispatchLobby({ type: 'clearNotice' })
-            openDialog(interaction)
-          }
+          if (interaction.kind === 'portal') enterSpace(interaction.destination)
         },
       })
       if (activeSpace.current !== 'plaza') {
@@ -240,13 +290,7 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
       multiplayer.current = null
       game.current = null
     }
-  }, [checkNearby, credentials, enterSpace, openDialog, requestWhisper, session, showCoordinates, useStomp])
-
-  // 그룹 대기 모달 종료 요청 시각 보존
-  function requestGroupClose() {
-    groupCloseTime.current = performance.now()
-    dialogElement.current?.close()
-  }
+  }, [checkNearby, credentials, enterSpace, requestWhisper, session, showCoordinates, useStomp])
 
   // 모달 종료와 그룹 상태 및 입력 복원
   function closeDialog() {
@@ -254,21 +298,21 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
     chatFocused.current = false
     setDialog(undefined)
     game.current?.setChatFocused(false)
+    if (dialog?.kind === 'welcome') {
+      welcomeSeen = true
+      try { localStorage.setItem(WELCOME_KEY, 'seen') } catch { /* 현재 탭의 표시 상태 유지 */ }
+    }
     if (dialog?.kind === 'group') {
       setGroupExitRequested(false)
-      const now = groupCloseTime.current ?? performance.now()
-      groupCloseTime.current = undefined
-      dispatchLobby({ type: 'leave', now })
-      if (lobby.session && now >= lobby.session.startsAt) {
-        safetyLog.record(groupCancelled.current ? 'group_cancelled_demo' : 'session_exited')
-        enterSpace('plaza')
-      } else if (lobby.session) {
-        safetyLog.record('group_wait_cancelled')
-      }
+      safetyLog.record(groupCancelled.current ? 'group_cancelled_demo' : 'session_exited')
       groupCancelled.current = false
+      enterSpace('plaza')
     }
     focusGame()
   }
+
+  const portalLobby = space === 'plaza' && !useStomp && target?.kind === 'portal' && target.destination !== 'plaza'
+    ? readLobby(lobby, target.destination) : undefined
 
   return (
     <main className={space === 'plaza' ? 'metaverse' : 'metaverse metaverse-campus'}>
@@ -279,7 +323,7 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
         aria-label={SPACES[space].name + ' 게임. 방향키 또는 WASD로 이동.'}
         onPointerDown={focusGame}
       />
-      <nav className="plaza-sidebar" aria-label="메타버스 메뉴">
+      {space === 'plaza' && <nav className="plaza-sidebar" aria-label="메타버스 메뉴">
         <img className="plaza-sidebar-logo" src={sidebarLogo} alt="썸플" />
         <div className="plaza-sidebar-main">
           {space === 'plaza' && <button type="button" aria-expanded={panel === 'chat'} aria-controls="plaza-chat"
@@ -299,19 +343,15 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
             <img src={exitIcon} width={24} height={24} alt="" />종료
           </button>
         </div>
-      </nav>
-      <div className="hud-top plaza-sidebar-hud">
+      </nav>}
+      {space === 'plaza' && <div className="hud-top plaza-sidebar-hud">
         <div className="plaza-hud-left">
           <header className="plaza-info map-panel">
             <h1><img src={locationIcon} width={28} height={28} alt="" />{SPACES[space].name}</h1>
-            {space === 'plaza' ? (
-              <>
-                <p role="status">서버 {STATUS_LABEL[connection.status]} · 접속 인원 {connection.count}명</p>
-                {plazaArtUnavailable && <p className="ui-status ui-error plaza-map-error" role="alert">광장 배경을 불러오지 못했습니다. 이동과 채팅은 계속 사용할 수 있습니다.</p>}
-                {connection.message && <p role="alert">{connection.message}</p>}
-                {connection.action === 'retry' && <button type="button" className="connection-retry ui-button" onClick={() => multiplayer.current?.reconnect()}>다시 연결</button>}
-              </>
-            ) : <p role="status">{CAMPUSES_BY_KEY[space].place} · {campusLobby && AVAILABILITY_LABEL[campusLobby.status]} (데모)</p>}
+            <p role="status">서버 {STATUS_LABEL[connection.status]} · 접속 인원 {connection.count}명</p>
+            {plazaArtUnavailable && <p className="ui-status ui-error plaza-map-error" role="alert">광장 배경을 불러오지 못했습니다. 이동과 채팅은 계속 사용할 수 있습니다.</p>}
+            {connection.message && <p role="alert">{connection.message}</p>}
+            {connection.action === 'retry' && <button type="button" className="connection-retry ui-button" onClick={() => multiplayer.current?.reconnect()}>다시 연결</button>}
             {!useStomp && <p className="plaza-quota">
               <span>남은 그룹 대화 <small>데모</small></span>
               <span className="plaza-quota-hearts" role="img" aria-label={`남은 그룹 참여 ${lobby.remaining}회`}>
@@ -352,8 +392,8 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
             <button type="submit">연결</button>
           </form>
         )}
-      </div>
-      {!useStomp && <section id="plaza-places" className="plaza-places-panel map-panel" hidden={panel !== 'places' || Boolean(whisperPeer)}
+      </div>}
+      {space === 'plaza' && !useStomp && <section id="plaza-places" className="plaza-places-panel map-panel" hidden={panel !== 'places' || Boolean(whisperPeer)}
         aria-labelledby="plaza-places-title" onKeyDown={(event) => {
           if (event.key === 'Escape' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) togglePanel('places')
         }}>
@@ -368,9 +408,9 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
             const campus = readLobby(lobby, key)
             const women = campus.seats.filter((seat) => seat.type === 'women' && seat.guest).length
             const men = campus.seats.filter((seat) => seat.type === 'men' && seat.guest).length
-            return <li className="ui-card place-row" key={key}>
+            return <li className="ui-card place-row" data-status={campus.status} key={key}>
               <strong>{name}</strong>
-              <span className="place-row-status">{campus.status === 'open' ? `여 ${women}/2 · 남 ${men}/2` : AVAILABILITY_LABEL[campus.status]}</span>
+              <span className="place-row-status">{campus.status === 'open' ? `모집 · 여 ${women}/2 · 남 ${men}/2` : AVAILABILITY_LABEL[campus.status]}</span>
               <div className="ui-muted">{place} · {campus.canJoin ? '포털에서 입장' :
                 campus.status === 'open' && lobby.remaining === 0 ? '참여 횟수 소진' : '참여 불가'}</div>
             </li>
@@ -379,8 +419,8 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
       </section>}
       <div className="hud-bottom">
         {!dialog && (target || (nearbyPeer && !whisperPeer)) && <div className="interaction-options">
-          {target && <button className="interaction-hint map-panel" type="button" onClick={() => game.current?.interact()}>
-            <kbd>E</kbd><span>{target.name}</span>
+          {target && <button className="interaction-hint map-panel" data-campus-entry={Boolean(portalLobby)} type="button" onClick={() => game.current?.interact()}>
+            <kbd>E</kbd><span>{target.name}{portalLobby && <small>{AVAILABILITY_LABEL[portalLobby.status]} · {portalLobby.count}/4</small>}</span>
           </button>}
           {nearbyPeer && !whisperPeer && (
             <button className="interaction-hint map-panel" type="button" onClick={() => requestWhisper(nearbyPeer)}>
@@ -396,25 +436,13 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
           setSelectedPeer(undefined)
           focusGame()
         }} onReport={() => openSupport('report')} />}
-      {dialog && (
-        <Modal dialogRef={dialogElement} title={dialog.name} className={groupInProgress ? 'group-session-modal' : dialog.kind === 'group' ? 'group-lobby-modal' :
-          dialog.kind === 'report' || dialog.kind === 'support' || dialog.kind === 'exit' ? 'metaverse-notice-modal' : undefined} wide={dialog.kind === 'group'}
-          onRequestClose={dialog.kind === 'group' ? groupInProgress ? () => setGroupExitRequested(true) : requestGroupClose : undefined}
-          onClose={closeDialog}>
-          {dialog.kind === 'report' && <SafetyNotice initialKind="report" />}
-          {dialog.kind === 'support' && <SafetyNotice />}
-          {dialog.kind === 'exit' && <p>이벤트 종료 연동은 준비 중입니다.</p>}
-          {dialog.kind === 'connections' && <p>내 연결 조회는 준비 중입니다.</p>}
-          {groupInProgress && campusLobby && lobby.session && <GroupConversation seats={campusLobby.seats} campusName={space === 'plaza' ? '' : CAMPUSES_BY_KEY[space].name} campusBackdrop={space === 'plaza' ? undefined : CAMPUS_ART[space]}
-            startedAt={lobby.session.startsAt} setIndex={INITIAL_LOBBY.remaining - lobby.remaining - 1}
-            exitRequested={groupExitRequested} onAskExit={() => setGroupExitRequested(true)} onStay={() => setGroupExitRequested(false)}
-            onExit={() => dialogElement.current?.close()} onPairSpace={showPairSpace}
-            onCancelDemo={showSafetyDemo ? () => {
-              groupCancelled.current = true
-              dialogElement.current?.close()
-            } : undefined} />}
-          {dialog.kind === 'group' && !groupInProgress && space !== 'plaza' && campusLobby && <GroupLobby lobby={campusLobby} campusName={CAMPUSES_BY_KEY[space].name} place={CAMPUSES_BY_KEY[space].place}
-            onReturnToPlaza={() => { requestGroupClose(); enterSpace('plaza') }}
+      {placeNotice && <div className="campus-place-notice" data-phase={placeNotice.phase} role="status">
+        <span><img src={locationIcon} width={20} height={20} alt="" />{CAMPUSES_BY_KEY[placeNotice.campus].name}</span>
+        <strong>{CAMPUSES_BY_KEY[placeNotice.campus].place}</strong>
+        {placeNotice.phase !== 'place' && <span className="campus-place-phase">{placeNotice.phase === 'enter' ? '입장' : '종료'}</span>}
+      </div>}
+          {space !== 'plaza' && !groupInProgress && campusLobby && <GroupLobby key={space} lobby={campusLobby} campusName={CAMPUSES_BY_KEY[space].name} place={CAMPUSES_BY_KEY[space].place}
+            onReturnToPlaza={() => enterSpace('plaza')} onChatFocus={setChatFocus} onReturnToGame={focusGame}
             onGuestLeftDemo={showSafetyDemo ? () => dispatchLobby({ type: 'guestLeftDemo', now: performance.now() }) : undefined}
             remaining={lobby.remaining} notice={lobby.notice}
             onJoin={(seat) => dispatchLobby({ type: 'join', campus: space, seat, now: performance.now() })}
@@ -427,7 +455,24 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
               if (lobby.session && now < lobby.session.startsAt) safetyLog.record('group_cancelled_demo')
               dispatchLobby({ type: 'cancelDemo', now })
             } : undefined} />}
-          {dialog.kind === 'sign' && <p>{dialog.description}</p>}
+      {dialog && (
+        <Modal dialogRef={dialogElement} title={dialog.name} className={groupInProgress ? 'group-session-modal' : dialog.kind === 'welcome' ? 'plaza-welcome-modal' :
+          dialog.kind === 'report' || dialog.kind === 'support' || dialog.kind === 'exit' ? 'metaverse-notice-modal' : undefined} wide={dialog.kind === 'group'}
+          onRequestClose={groupInProgress ? () => setGroupExitRequested(true) : undefined}
+          onClose={closeDialog}>
+          {dialog.kind === 'welcome' && <PlazaWelcome onStart={closeDialog} />}
+          {dialog.kind === 'report' && <SafetyNotice initialKind="report" />}
+          {dialog.kind === 'support' && <SafetyNotice />}
+          {dialog.kind === 'exit' && <p>이벤트 종료 연동은 준비 중입니다.</p>}
+          {dialog.kind === 'connections' && <p>내 연결 조회는 준비 중입니다.</p>}
+          {groupInProgress && campusLobby && lobby.session && <GroupConversation seats={campusLobby.seats} campusName={space === 'plaza' ? '' : CAMPUSES_BY_KEY[space].name} campusBackdrop={space === 'plaza' ? undefined : CAMPUS_ART[space]}
+            startedAt={lobby.session.startsAt} setIndex={INITIAL_LOBBY.remaining - lobby.remaining - 1}
+            exitRequested={groupExitRequested} onAskExit={() => setGroupExitRequested(true)} onStay={() => setGroupExitRequested(false)}
+            onExit={() => dialogElement.current?.close()} onPairSpace={showPairSpace}
+            onCancelDemo={showSafetyDemo ? () => {
+              groupCancelled.current = true
+              dialogElement.current?.close()
+            } : undefined} />}
         </Modal>
       )}
     </main>

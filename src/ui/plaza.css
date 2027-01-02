@@ -393,3 +393,22 @@
   .metaverse .whisper-panel[data-phase='pending'] { padding: 12px 16px; }
   .whisper-panel[data-phase='pending'] .whisper-avatar { width: 48px; height: 48px; }
 }
+
+.ui-modal.plaza-welcome-modal { width: min(904px, calc(100vw - 32px)); max-height: calc(100dvh - max(16px, var(--safe-top)) - max(16px, var(--safe-bottom))); }
+.plaza-welcome-modal .ui-modal-footer { display: none; }
+.plaza-welcome { display: grid; gap: 16px; text-align: center; }
+.plaza-welcome ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; gap: 12px; margin: 0; padding: 0; }
+.plaza-welcome li { display: grid; justify-items: center; gap: 8px; }
+.plaza-welcome img { max-width: 100%; height: auto; image-rendering: pixelated; }
+.plaza-welcome p { margin: 0; }
+.plaza-welcome-tip { padding: 10px; background: var(--ui-card); }
+.plaza-welcome > button { justify-self: center; }
+.place-row[data-status='open'] .place-row-status { color: var(--ui-accent-ink); }
+.place-row[data-status='closed'] { background: var(--map-flat); }
+@media (max-height: 520px) {
+  .plaza-welcome { gap: 8px; }
+  .plaza-welcome li img { max-height: 100px; width: auto; object-fit: contain; }
+}
+
+.interaction-hint[data-campus-entry='true'] { color: var(--ui-text); background: var(--ui-surface); }
+.interaction-hint[data-campus-entry='true'] small { display: block; color: var(--ui-muted); }
