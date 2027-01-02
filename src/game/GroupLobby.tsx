@@ -83,9 +83,12 @@ export function GroupLobby({ lobby, campusName, place, remaining, notice, onJoin
         {waiting && <LobbyChat open={menu === 'chat'} />}
         <div id="lobby-support" className="ui-card" hidden={menu !== 'report'}><SafetyNotice initialKind="report" /></div>
       </div>
-      <section className="ui-card ui-stack lobby-participation">
+      <section className="map-panel ui-stack lobby-participation">
       <header className="ui-card lobby-place-card">
-        <p><img src={locationIcon} alt="" width={20} height={20} />{campusName}</p><h3>{place}</h3>
+        <p><img src={locationIcon} alt="" width={20} height={20} />{campusName}</p>
+        <div className="lobby-place-title"><h3>{place}</h3><span className="lobby-place-count">
+          여 {lobby.seats.filter((seat) => seat.type === 'women' && seat.guest).length}/2 · 남 {lobby.seats.filter((seat) => seat.type === 'men' && seat.guest).length}/2
+        </span></div>
         <details><summary>자기소개 → 밸런스 게임 → 호감 선택</summary>
           <ol><li>자기소개 2분</li><li>대화 5분씩 3회</li><li>비공개 호감 선택</li></ol>
         </details>

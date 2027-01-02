@@ -318,3 +318,78 @@
   .metaverse { --plaza-panel-top: max(116px, calc(var(--safe-top) + 98px)); }
   .stomp-auth { max-width: 40vw; }
 }
+
+/* Figma 맵 컴포넌트의 면과 조작 상태 */
+.metaverse {
+  --map-flat: #f0f0f0;
+  --map-flat-hover: #e4e4e4;
+  --map-flat-pressed: #d7d7d7;
+  --map-pixel-sm: polygon(4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 0 calc(100% - 2px), 0 2px, 4px 2px);
+  --map-pixel-lg: polygon(12px 0, calc(100% - 12px) 0, calc(100% - 12px) 4px, calc(100% - 8px) 4px, calc(100% - 8px) 8px, calc(100% - 4px) 8px, calc(100% - 4px) 12px, 100% 12px, 100% calc(100% - 12px), calc(100% - 4px) calc(100% - 12px), calc(100% - 4px) calc(100% - 8px), calc(100% - 8px) calc(100% - 8px), calc(100% - 8px) calc(100% - 4px), calc(100% - 12px) calc(100% - 4px), calc(100% - 12px) 100%, 12px 100%, 12px calc(100% - 4px), 8px calc(100% - 4px), 8px calc(100% - 8px), 4px calc(100% - 8px), 4px calc(100% - 12px), 0 calc(100% - 12px), 0 12px, 4px 12px, 4px 8px, 8px 8px, 8px 4px, 12px 4px);
+}
+.plaza-sidebar { box-shadow: 4px 0 #1d1d1d29; }
+.plaza-sidebar button { min-height: 64px; }
+.plaza-sidebar button:is(:hover, [aria-expanded='true']) { background: var(--map-flat-hover); clip-path: var(--map-pixel-sm); }
+.plaza-sidebar button:active { background: var(--map-flat-pressed); }
+.plaza-sidebar button:focus-visible, .chat-message-menu summary:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.metaverse .plaza-quota { background: var(--map-flat); clip-path: var(--map-pixel-sm); }
+
+.metaverse :is(.chat-panel, .plaza-places-panel, .whisper-panel, .lobby-participation).map-panel::before { clip-path: var(--map-pixel-lg); }
+.metaverse .chat-panel { --ui-control-height: 44px; }
+.metaverse .chat-panel .chat-heading { margin-bottom: 4px; }
+.metaverse .chat-panel .chat-log { font-size: 16px; }
+.metaverse .chat-panel .chat-log li { padding-block: 8px; }
+.metaverse .chat-panel .chat-log .chat-notice { font-size: 13px; }
+.chat-message { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
+.chat-message-body { position: relative; grid-column: 2; min-width: 0; }
+.chat-avatar, .whisper-avatar { object-fit: cover; object-position: top; image-rendering: pixelated; clip-path: var(--map-pixel-sm); }
+.chat-entry-actions { align-items: flex-start; }
+.metaverse .chat-panel .chat-entry-actions .ui-button { padding-inline: 4px; color: var(--ui-muted); }
+.chat-message-menu { position: static; }
+.chat-message-menu summary {
+  position: absolute; inset: 0 0 auto auto; min-width: 26px; min-height: 26px; padding-inline: 3px;
+  text-align: center; color: var(--ui-muted); font-weight: 800; list-style: none; cursor: pointer;
+}
+.chat-message-menu summary::-webkit-details-marker { display: none; }
+.chat-message-menu summary:hover { background: var(--map-flat-hover); clip-path: var(--map-pixel-sm); }
+.chat-message-body > strong { display: block; padding-inline-end: 30px; }
+.metaverse .chat-panel .chat-message-menu[open] .ui-button { background: var(--map-flat); }
+.chat-reply-draft { padding: 2px 8px; background: var(--map-flat); clip-path: var(--map-pixel-sm); }
+.metaverse .chat-reply-close { min-height: 28px; background: transparent; border: 0; }
+.metaverse :is(.chat-panel, .whisper-panel) .ui-input { background: var(--map-flat); clip-path: var(--map-pixel-sm); border-radius: 0; }
+.metaverse :is(.chat-panel, .whisper-panel) .ui-input:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.metaverse :is(.chat-panel, .whisper-panel) .ui-form-row .ui-primary { border-radius: 0; clip-path: var(--map-pixel-sm); }
+.plaza-places-panel .place-list { gap: 3px; }
+.plaza-places-panel .place-row { background: var(--map-flat); clip-path: var(--map-pixel-sm); }
+
+.metaverse .whisper-panel[data-phase='active'] { padding: clamp(12px, 1.67vw, 24px); }
+.whisper-panel[data-phase='active'] header { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; }
+.whisper-panel[data-phase='active'] header button { padding-inline: 3px; min-height: 30px; text-decoration: underline; background: transparent; }
+.whisper-panel[data-phase='active'] > p { font-size: 13px; color: var(--ui-muted); }
+.metaverse .whisper-panel .whisper-log p { clip-path: var(--map-pixel-sm); border-radius: 0; padding: 10px 14px; }
+.whisper-log .whisper-other { background: var(--map-flat); }
+.metaverse .whisper-panel[data-phase='pending'] { padding: 24px 28px 28px; }
+.whisper-panel[data-phase='pending'] header { flex-direction: column; font-size: var(--ui-title); }
+.whisper-panel[data-phase='pending'] .whisper-avatar { width: 84px; height: 84px; }
+.whisper-panel[data-phase='pending'] .ui-button { min-height: 48px; border-radius: 0; clip-path: var(--map-pixel-sm); }
+
+.metaverse .metaverse-notice-modal {
+  width: min(420px, calc(100% - 32px)); border-radius: 0; clip-path: var(--map-pixel-lg);
+  text-align: center;
+}
+.metaverse-notice-modal .ui-modal-header, .metaverse-notice-modal .ui-modal-footer { border: 0; }
+.metaverse-notice-modal .ui-modal-header { padding-top: 24px; }
+.metaverse-notice-modal .ui-modal-body { color: var(--ui-muted); }
+.metaverse-notice-modal .ui-actions { justify-content: center; }
+.metaverse-notice-modal .ui-modal-footer .ui-button {
+  width: 100%; background: var(--ui-strong); color: var(--ui-surface); border-radius: 0; clip-path: var(--map-pixel-sm);
+}
+.metaverse-notice-modal .ui-modal-footer .ui-button:hover { background: var(--ui-strong-hover); }
+
+@media (max-height: 520px) {
+  .plaza-sidebar button { min-height: 42px; }
+  .metaverse .chat-panel { --ui-control-height: 36px; }
+  .metaverse .chat-panel .chat-log { font-size: 14px; }
+  .metaverse .whisper-panel[data-phase='pending'] { padding: 12px 16px; }
+  .whisper-panel[data-phase='pending'] .whisper-avatar { width: 48px; height: 48px; }
+}

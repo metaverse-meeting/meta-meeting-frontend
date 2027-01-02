@@ -1,3 +1,4 @@
+import { getDemoAvatarId, WORLD_AVATAR_ART } from '../assets/designAssets'
 import sendIcon from '../assets/plaza/send.svg'
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch } from 'react'
 import { CHAT_MAX_LENGTH, readChatText } from '../metaverse/prototypeProtocol'
@@ -86,6 +87,7 @@ export function WhisperPanel({ peer, nearby, checkNearby, state, dispatch, onClo
   return (
     <section className="whisper-panel map-panel ui-stack" data-phase={session?.phase ?? 'preview'} aria-label="귓속말 시연">
       <header>
+        <img className="whisper-avatar" src={WORLD_AVATAR_ART[getDemoAvatarId(peer.id)]} alt="" width={40} height={40} />
         <strong>{session?.phase === 'active' ? peer.nickname + '님과 귓속말 중'
           : session?.phase === 'pending' ? peer.nickname + (session.direction === 'incoming' ? '님이 대화하고 싶어 해요' : '님의 답을 기다리고 있어요')
             : peer.nickname + ' · 귓속말 시연'}</strong>
@@ -106,7 +108,7 @@ export function WhisperPanel({ peer, nearby, checkNearby, state, dispatch, onClo
       {session?.phase === 'pending' && <>
         <p>{seconds}초 안에 {session.direction === 'incoming' ? '응답해 주세요.' : '응답이 없으면 요청이 취소됩니다.'}</p>
         <div className="ui-actions">
-          <button className="ui-button ui-primary" type="button" onClick={() => respond('accept')}>
+          <button className="ui-button ui-accent" type="button" onClick={() => respond('accept')}>
             {session.direction === 'incoming' ? '수락' : '가상 수락'}
           </button>
           <button className="ui-button" type="button" onClick={() => respond('reject')}>

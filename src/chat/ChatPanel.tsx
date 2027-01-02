@@ -1,3 +1,4 @@
+import { getDemoAvatarId, WORLD_AVATAR_ART } from '../assets/designAssets'
 import sendIcon from '../assets/plaza/send.svg'
 import replyClose from '../assets/plaza/reply-close.svg'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -141,14 +142,20 @@ export function ChatPanel({ covered, expanded, onOpen, onClose, onUnreadChange, 
               {entries.map((entry) => (
                 <li key={entry.id} id={entry.id} tabIndex={-1} className={entry.kind === 'message' ? (entry.own ? 'chat-own' : '') : 'chat-notice'}>
                   {entry.kind === 'message' ? (
-                    <><strong>{entry.nickname}{entry.own && ' (나)'}</strong><div>{entry.text}</div>
+                    <div className="chat-message">
+                      {demoReplies && <img className="chat-avatar" src={WORLD_AVATAR_ART[getDemoAvatarId(entry.senderId)]} alt="" width={40} height={40} />}
+                      <div className="chat-message-body"><strong>{entry.nickname}{entry.own && ' (나)'}</strong><div>{entry.text}</div>
                       {demoReplies && <div className="chat-entry-actions">
                         <button className="ui-button" type="button" onClick={() => selectReply(entry)}>답글</button>
-                        {entry.own ? <button className="ui-button" type="button"
-                          onClick={() => appendReply(entry, false, '내 글에 달린 답글을 시연합니다.')}>답글 알림 시연</button> :
-                          <button className="ui-button" type="button" onClick={onReport}>신고</button>}
+                        <details className="chat-message-menu">
+                          <summary aria-label={entry.nickname + ' 메시지 메뉴'}>···</summary>
+                          {entry.own ? <button className="ui-button" type="button"
+                            onClick={() => appendReply(entry, false, '내 글에 달린 답글을 시연합니다.')}>답글 알림 시연</button> :
+                            <button className="ui-button" type="button" onClick={onReport}>신고</button>}
+                        </details>
                       </div>}
-                    </>
+                      </div>
+                    </div>
                   ) : (
                     `${entry.nickname}님이 ${entry.kind === 'join' ? '입장했습니다.' : '퇴장했습니다.'}`
                   )}
