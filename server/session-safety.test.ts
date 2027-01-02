@@ -36,7 +36,7 @@ test('peer departure and local connection loss remove private whisper content', 
 test('a demo cancellation releases waiting seats without charging; a delayed tick cannot start it', () => {
   const waiting = updateLobby(INITIAL_LOBBY, { type: 'join', campus: 'erica', seat: 'women', now: 0 })
   const countdown = updateLobby(waiting, { type: 'tick', now: 3700 })
-  const cancelled = updateLobby(countdown, { type: 'cancelDemo' })
+  const cancelled = updateLobby(countdown, { type: 'cancelDemo', now: 3750 })
   assert.equal(cancelled.session, undefined)
   assert.equal(cancelled.remaining, 3)
   assert.match(cancelled.notice, /그룹이 취소/)

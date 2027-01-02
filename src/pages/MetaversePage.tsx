@@ -61,6 +61,7 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
   const [chat, setChat] = useState<ChatEntry[]>([])
   const [credentials, setCredentials] = useState<{ token: string }>()
   const groupCancelled = useRef(false)
+  const groupCloseTime = useRef<number>(undefined)
   const [groupExitRequested, setGroupExitRequested] = useState(false)
   const [lobby, dispatchLobby] = useReducer(updateLobby, INITIAL_LOBBY)
   const campusLobby = space === 'plaza' ? undefined : readLobby(lobby, space)
@@ -241,6 +242,12 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
     }
   }, [checkNearby, credentials, enterSpace, openDialog, requestWhisper, session, showCoordinates, useStomp])
 
+  // 그룹 대기 모달 종료 요청 시각 보존
+  function requestGroupClose() {
+    groupCloseTime.current = performance.now()
+    dialogElement.current?.close()
+  }
+
   // 모달 종료와 그룹 상태 및 입력 복원
   function closeDialog() {
     dialogOpen.current = false
@@ -249,8 +256,10 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
     game.current?.setChatFocused(false)
     if (dialog?.kind === 'group') {
       setGroupExitRequested(false)
-      dispatchLobby({ type: 'leave' })
-      if (campusLobby?.phase === 'started') {
+      const now = groupCloseTime.current ?? performance.now()
+      groupCloseTime.current = undefined
+      dispatchLobby({ type: 'leave', now })
+      if (lobby.session && now >= lobby.session.startsAt) {
         safetyLog.record(groupCancelled.current ? 'group_cancelled_demo' : 'session_exited')
         enterSpace('plaza')
       } else if (lobby.session) {
@@ -389,7 +398,7 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
         }} onReport={() => openSupport('report')} />}
       {dialog && (
         <Modal dialogRef={dialogElement} title={dialog.name} className={groupInProgress ? 'group-session-modal' : dialog.kind === 'group' ? 'group-lobby-modal' : undefined} wide={dialog.kind === 'group'}
-          onRequestClose={groupInProgress ? () => setGroupExitRequested(true) : undefined}
+          onRequestClose={dialog.kind === 'group' ? groupInProgress ? () => setGroupExitRequested(true) : requestGroupClose : undefined}
           onClose={closeDialog}>
           {dialog.kind === 'report' && <SafetyNotice initialKind="report" />}
           {dialog.kind === 'support' && <SafetyNotice />}
@@ -404,16 +413,18 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
               dialogElement.current?.close()
             } : undefined} />}
           {dialog.kind === 'group' && !groupInProgress && space !== 'plaza' && campusLobby && <GroupLobby lobby={campusLobby} campusName={CAMPUSES_BY_KEY[space].name} place={CAMPUSES_BY_KEY[space].place}
-            onReturnToPlaza={() => { dialogElement.current?.close(); enterSpace('plaza') }}
+            onReturnToPlaza={() => { requestGroupClose(); enterSpace('plaza') }}
             onGuestLeftDemo={showSafetyDemo ? () => dispatchLobby({ type: 'guestLeftDemo', now: performance.now() }) : undefined}
             remaining={lobby.remaining} notice={lobby.notice}
             onJoin={(seat) => dispatchLobby({ type: 'join', campus: space, seat, now: performance.now() })}
             onCancel={() => {
-              safetyLog.record('group_wait_cancelled')
-              dispatchLobby({ type: 'leave' })
+              const now = performance.now()
+              if (lobby.session && now < lobby.session.startsAt) safetyLog.record('group_wait_cancelled')
+              dispatchLobby({ type: 'cancelWaiting', now })
             }} onCancelDemo={showSafetyDemo ? () => {
-              safetyLog.record('group_cancelled_demo')
-              dispatchLobby({ type: 'cancelDemo' })
+              const now = performance.now()
+              if (lobby.session && now < lobby.session.startsAt) safetyLog.record('group_cancelled_demo')
+              dispatchLobby({ type: 'cancelDemo', now })
             } : undefined} />}
           {dialog.kind === 'sign' && <p>{dialog.description}</p>}
         </Modal>

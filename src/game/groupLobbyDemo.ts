@@ -24,8 +24,7 @@ const GUESTS: readonly Guest[] = [
 type LobbyAction =
   | { type: 'join'; campus: Campus; seat: SeatType; now: number }
   | { type: 'tick'; now: number }
-  | { type: 'leave' }
-  | { type: 'cancelDemo' }
+  | { type: 'leave' | 'cancelWaiting' | 'cancelDemo'; now: number }
   | { type: 'guestLeftDemo'; now: number }
   | { type: 'clearNotice' }
 
@@ -55,7 +54,13 @@ export function readLobby(state: LobbyState, campus: Campus) {
   } as const
 }
 
-// 그룹 시작 시점의 데모 횟수 차감
+// 이벤트 시각까지의 그룹 시작 및 단일 차감
+function settleLobby(state: LobbyState, now: number): LobbyState {
+  if (!state.session || state.now >= state.session.startsAt || now <= state.now) return state
+  return { ...state, now, remaining: state.remaining - Number(now >= state.session.startsAt) }
+}
+
+// 그룹 대기와 종료의 상태 전이
 export function updateLobby(state: LobbyState, action: LobbyAction): LobbyState {
   switch (action.type) {
     case 'join':
@@ -63,27 +68,29 @@ export function updateLobby(state: LobbyState, action: LobbyAction): LobbyState 
       return { ...state, now: action.now, notice: '', session: {
         campus: action.campus, seat: action.seat, joinedAt: action.now, requestedAt: action.now, startsAt: action.now + 3 * ARRIVAL_MS + COUNTDOWN_MS,
       } }
-    case 'tick': {
-      const session = state.session
-      if (!session || state.now >= session.startsAt || action.now < state.now) return state
-      return { ...state, now: action.now, remaining: state.remaining - Number(action.now >= session.startsAt) }
-    }
+    case 'tick':
+      return settleLobby(state, action.now)
     case 'leave':
-      if (!state.session) return state
-      return { ...state, session: undefined, notice: state.now < state.session.startsAt
-        ? '대기를 취소했습니다. 데모 참여 횟수는 차감되지 않았습니다.' : '' }
+    case 'cancelWaiting':
+    case 'cancelDemo': {
+      if (!state.session || action.now < state.now) return state
+      const settled = settleLobby(state, action.now)
+      const started = settled.now >= state.session.startsAt
+      if (started && action.type !== 'leave') return settled
+      return { ...settled, session: undefined, notice: started ? '' : action.type === 'cancelDemo'
+        ? '시연 중 그룹이 취소됐습니다. 데모 참여 횟수는 차감되지 않았습니다.'
+        : '대기를 취소했습니다. 데모 참여 횟수는 차감되지 않았습니다.' }
+    }
     case 'guestLeftDemo': {
       const session = state.session
-      if (!session || action.now < state.now || action.now >= session.startsAt ||
-        readLobby(state, session.campus).phase !== 'countdown') return state
+      if (!session || action.now < state.now) return state
+      const settled = settleLobby(state, action.now)
+      if (readLobby(settled, session.campus).phase !== 'countdown') return settled
       return {
-        ...state, now: action.now, notice: '가상 참가자가 나가 다시 대기합니다.',
+        ...settled, notice: '가상 참가자가 나가 다시 대기합니다.',
         session: { ...session, joinedAt: action.now - 2 * ARRIVAL_MS, startsAt: action.now + ARRIVAL_MS + COUNTDOWN_MS },
       }
     }
-    case 'cancelDemo':
-      if (!state.session || state.now >= state.session.startsAt) return state
-      return { ...state, session: undefined, notice: '시연 중 그룹이 취소됐습니다. 데모 참여 횟수는 차감되지 않았습니다.' }
     case 'clearNotice':
       return state.notice ? { ...state, notice: '' } : state
   }
