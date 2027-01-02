@@ -38,6 +38,8 @@ export default function VerifyPage() {
       setError('학교에서 받은 이메일만 쓸 수 있어요.')
       return
     }
+    // 다른 메일로 다시 인증할 때 이전 인증 결과로 다음 단계에 들어가는 경로 차단
+    updateProgress({ verified: false, profileSaved: false })
     const sentAt = performance.now()
     setMail({ address, resent, expiresAt: sentAt + result.expiresInMs, resendAt: sentAt + result.resendInMs })
     setCode('')

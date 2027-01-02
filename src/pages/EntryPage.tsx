@@ -5,7 +5,7 @@ import { Field } from './onboarding/Field'
 import { OnboardingScene, StepCard } from './onboarding/OnboardingLayout'
 import { DEMO_INVITES } from './onboarding/onboardingDemo'
 import { CODE_LENGTH, isCompleteCode } from './onboarding/onboardingState'
-import { updateProgress } from './onboarding/onboardingStore'
+import { startProgress } from './onboarding/onboardingStore'
 import { useApiAction } from './onboarding/useApiAction'
 import { useNow } from './onboarding/useNow'
 
@@ -21,7 +21,7 @@ export default function EntryPage() {
   const now = useNow(gate?.status === 'early')
 
   function enter() {
-    updateProgress({ invited: true })
+    startProgress()
     navigate(session.status === 'authenticated' && session.onboardingComplete ? '/metaverse' : '/onboarding/verify')
   }
 

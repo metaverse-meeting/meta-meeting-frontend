@@ -10,6 +10,7 @@ const MESSAGES: Record<MicStatus, string> = {
   idle: '버튼을 누르면 브라우저가 마이크 권한을 물어봐요.',
   requesting: '브라우저에서 마이크 사용을 허용해 주세요.',
   listening: '아무 말이나 해 보세요. 소리가 들리면 막대가 움직여요.',
+  quiet: '아직 소리가 들리지 않아요. 음소거와 입력 장치를 확인하고 말해 보거나 다시 시도해 주세요.',
   ready: '소리가 잘 들려요. 이제 입장할 수 있어요.',
   denied: '마이크 권한이 꺼져 있어요. 브라우저 주소창의 자물쇠에서 허용한 뒤 다시 시도해 주세요.',
   missing: '마이크를 찾을 수 없어요. 연결 상태와 다른 앱의 사용 여부를 확인해 주세요.',
@@ -38,11 +39,12 @@ export default function MicPage() {
   }
 
   const failed = status === 'denied' || status === 'missing' || status === 'unsupported'
+  const needsHelp = failed || status === 'quiet'
   const enter = () => navigate('/metaverse')
   return (
     <OnboardingScene demoHint={LOCAL_DEMO && '음성 서버에는 연결하지 않아요'}>
       <StepCard step={4} screen="mic" title="마이크를 확인할게요" description="그룹 대화와 1:1은 음성으로 진행돼요. 대화는 녹음하지 않아요."
-        actions={failed ? <>
+        actions={needsHelp ? <>
           <button type="button" className="ui-button" onClick={enter}>마이크 없이 광장에서 이야기하기</button>
           {status === 'unsupported'
             ? <button type="button" className="ui-button ui-primary" onClick={() => void copyLink()}>링크 복사</button>
@@ -57,9 +59,9 @@ export default function MicPage() {
           <span style={{ width: `${level * 100}%` }} />
         </div>
         <p className="onboarding-notice pixel-face" data-tone={failed ? 'error' : status === 'ready' ? 'success' : undefined} role="status">{MESSAGES[status]}</p>
-        {failed && <p className="onboarding-notice pixel-face">마이크 없이도 광장에 들어갈 수 있지만 그룹 대화에는 참여할 수 없어요.</p>}
+        {needsHelp && <p className="onboarding-notice pixel-face">마이크 없이도 광장에 들어갈 수 있지만 그룹 대화에는 참여할 수 없어요.</p>}
         {copyNotice && status === 'unsupported' && <p role="status">{copyNotice}</p>}
-        {!failed && <p className="onboarding-notice pixel-face">휴대폰은 가로로 돌리면 더 편해요. 화면을 잠그거나 다른 앱으로 옮기면 음성이 끊길 수 있어요.</p>}
+        {!needsHelp && <p className="onboarding-notice pixel-face">휴대폰은 가로로 돌리면 더 편해요. 화면을 잠그거나 다른 앱으로 옮기면 음성이 끊길 수 있어요.</p>}
       </StepCard>
     </OnboardingScene>
   )
