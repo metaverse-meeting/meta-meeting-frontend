@@ -5,7 +5,7 @@ export type SeatType = 'women' | 'men'
 type Availability = 'open' | 'running' | 'full' | 'closed'
 type Guest = { nickname: string; avatar: string }
 type Seat = { type: SeatType; own: boolean; guest?: Guest }
-type Session = { campus: Campus; seat: SeatType; joinedAt: number; startsAt: number }
+type Session = { campus: Campus; seat: SeatType; joinedAt: number; requestedAt: number; startsAt: number }
 export type LobbyState = { remaining: number; session?: Session; now: number; notice: string }
 
 export const INITIAL_LOBBY: LobbyState = { remaining: 3, now: 0, notice: '' }
@@ -26,6 +26,7 @@ type LobbyAction =
   | { type: 'tick'; now: number }
   | { type: 'leave' }
   | { type: 'cancelDemo' }
+  | { type: 'guestLeftDemo'; now: number }
   | { type: 'clearNotice' }
 
 // 참가 가능 여부와 좌석 스냅샷
@@ -48,6 +49,7 @@ export function readLobby(state: LobbyState, campus: Campus) {
     phase,
     seats,
     count,
+    waitingSeconds: session ? Math.max(0, Math.floor((state.now - session.requestedAt) / 1000)) : 0,
     seconds: session ? Math.max(0, Math.ceil((session.startsAt - state.now) / 1000)) : 0,
     canJoin: status === 'open' && state.remaining > 0 && !state.session,
   } as const
@@ -59,7 +61,7 @@ export function updateLobby(state: LobbyState, action: LobbyAction): LobbyState 
     case 'join':
       if (!readLobby(state, action.campus).canJoin) return state
       return { ...state, now: action.now, notice: '', session: {
-        campus: action.campus, seat: action.seat, joinedAt: action.now, startsAt: action.now + 3 * ARRIVAL_MS + COUNTDOWN_MS,
+        campus: action.campus, seat: action.seat, joinedAt: action.now, requestedAt: action.now, startsAt: action.now + 3 * ARRIVAL_MS + COUNTDOWN_MS,
       } }
     case 'tick': {
       const session = state.session
@@ -70,6 +72,15 @@ export function updateLobby(state: LobbyState, action: LobbyAction): LobbyState 
       if (!state.session) return state
       return { ...state, session: undefined, notice: state.now < state.session.startsAt
         ? '대기를 취소했습니다. 데모 참여 횟수는 차감되지 않았습니다.' : '' }
+    case 'guestLeftDemo': {
+      const session = state.session
+      if (!session || action.now < state.now || action.now >= session.startsAt ||
+        readLobby(state, session.campus).phase !== 'countdown') return state
+      return {
+        ...state, now: action.now, notice: '가상 참가자가 나가 다시 대기합니다.',
+        session: { ...session, joinedAt: action.now - 2 * ARRIVAL_MS, startsAt: action.now + ARRIVAL_MS + COUNTDOWN_MS },
+      }
+    }
     case 'cancelDemo':
       if (!state.session || state.now >= state.session.startsAt) return state
       return { ...state, session: undefined, notice: '시연 중 그룹이 취소됐습니다. 데모 참여 횟수는 차감되지 않았습니다.' }

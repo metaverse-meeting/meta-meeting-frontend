@@ -8,12 +8,14 @@ import { safetyLog } from './safetyEvents'
 import { PrivateConnectionDemo } from './PrivateConnectionDemo'
 import { useScreenFocus } from '../ui/useScreenFocus'
 import { GROUP_QUESTION_SETS } from './groupQuestions'
-import { advanceGroup, CHOICE_LABEL, GROUP_TIMINGS, startGroupSession, TALK_ROUNDS, type GroupAction, type GroupState } from './groupSessionDemo'
+import { advanceGroup, CHOICE_LABEL, GROUP_TIMINGS, startGroupSession, isRoundEnding, TALK_ROUNDS, type GroupAction, type GroupState } from './groupSessionDemo'
 import './groupConversation.css'
 
 type Seat = { type: 'women' | 'men'; own: boolean; guest?: { nickname: string; avatar: string } }
 type Props = {
   seats: readonly Seat[]
+  campusName: string
+  speakingSeats?: readonly number[]
   campusBackdrop?: string
   startedAt: number
   setIndex: number
@@ -27,8 +29,20 @@ type Props = {
 
 type VoiceStatus = { connection: 'unavailable'; muted: boolean }
 const VOICE_LABEL = { unavailable: '음성 미연결' }
-const PHASE_LABEL = { intro: '자기소개', select: '밸런스 질문', talk: '그룹 대화', vote: '다음 타임 투표', finished: '그룹 대화 완료' }
-const DEMO_INTROS = ['가벼운 일상 이야기를 좋아해요.', '여행과 맛집 이야기에 관심 있어요.', '새로운 취향을 알아가는 게 좋아요.', '산책하며 이야기하는 걸 좋아해요.']
+const PHASE_LABEL = { intro: '자기소개', select: '밸런스 질문', talk: '그룹 대화', finished: '그룹 대화 완료' }
+const DEMO_PROFILES: readonly { major: string; age: number; mbti?: string; preference?: string }[] = [
+  { major: '디자인', age: 22, mbti: 'INFP', preference: '대화가 잘 통하는 사람' },
+  { major: '컴퓨터', age: 24, preference: '자기 이야기를 잘하는 사람' },
+  { major: '경영', age: 23, mbti: 'ENFP' },
+  { major: '체육', age: 23 },
+]
+
+// 로컬 참가자 프로필에 공개할 항목 표시
+function GroupProfile({ school, index }: { school: string; index: number }) {
+  const { major, age, mbti, preference } = DEMO_PROFILES[index]
+  return <><strong>{school}</strong><p>{major} · 만 {age}세{mbti && ' · ' + mbti}</p>
+    {preference && <p>이상형 · {preference}</p>}</>
+}
 
 function clock(ms: number) {
   const seconds = Math.ceil(Math.max(0, ms) / 1000)
@@ -49,7 +63,7 @@ function MicControls({ voice, onToggle }: { voice: VoiceStatus; onToggle: () => 
 }
 
 // 그룹 대화 타이머와 단계별 UI 연결
-export function GroupConversation({ seats, campusBackdrop, startedAt, setIndex, exitRequested, onAskExit, onStay, onExit, onPairSpace, onCancelDemo }: Props) {
+export function GroupConversation({ seats, campusName, speakingSeats = [], campusBackdrop, startedAt, setIndex, exitRequested, onAskExit, onStay, onExit, onPairSpace, onCancelDemo }: Props) {
   const [quick] = useState(() => import.meta.env.DEV && new URLSearchParams(window.location.search).get('groupTime') === 'quick')
   const timing = quick ? GROUP_TIMINGS.quick : GROUP_TIMINGS.standard
   const [state, dispatch] = useReducer(
@@ -64,7 +78,10 @@ export function GroupConversation({ seats, campusBackdrop, startedAt, setIndex, 
   const exitHeading = useRef<HTMLHeadingElement>(null)
   const finished = state.phase === 'finished'
   const campusPreview = Boolean(campusBackdrop && !interrupted && !exitRequested && !showSupport &&
-    (state.phase === 'intro' || state.phase === 'select'))
+    !finished)
+  const ownIndex = seats.findIndex((seat) => seat.own)
+  const participantOrder = seats.map((_, index) => index).sort((a, b) => Number(b === ownIndex) - Number(a === ownIndex))
+  const roundEnding = isRoundEnding(timing, state)
   const question = GROUP_QUESTION_SETS[setIndex % GROUP_QUESTION_SETS.length][state.question]
   useScreenFocus(root, exitRequested ? 'exit' : interrupted ? 'interrupted' : state.phase + ':' + state.round)
 
@@ -88,7 +105,7 @@ export function GroupConversation({ seats, campusBackdrop, startedAt, setIndex, 
       <div className="group-session-content" hidden={interrupted} inert={interrupted}>
       {finished ? <PrivateConnectionDemo seats={seats} campusBackdrop={campusBackdrop} startedAt={state.time} quick={quick} interrupted={interrupted}
         onExit={onExit} onPairSpace={onPairSpace} /> : <div
-        className={'group-stage' + (campusBackdrop ? ' campus-stage' : '')}
+        className={'group-stage' + (campusBackdrop ? ' campus-stage' : '')} data-phase={state.phase}
         style={campusBackdrop ? { backgroundImage: 'url(' + campusBackdrop + ')' } : undefined}
       >
         <p className="group-demo-label">{quick ? '개발용 압축 시간 · 자기소개 12초 / 타임 24초' : '실제 시간 기준 · 자기소개 2분 / 타임 5분'} · 로컬 데모</p>
@@ -99,49 +116,60 @@ export function GroupConversation({ seats, campusBackdrop, startedAt, setIndex, 
           </div>
           <span className="group-timer" role="timer" aria-label="남은 시간">{clock(state.deadlineAt - state.time)}</span>
         </div>
+        {state.phase === 'intro' && <section className="group-question group-intro-guide">
+          <h4>먼저 가볍게 인사해요</h4><p>프로필을 보면서 오늘 참여한 이유를 이야기해 주세요. 순서는 없어요.</p>
+        </section>}
         {state.phase === 'select' && <section className="group-question ui-stack">
           {state.voteResult && <p className="ui-muted">투표 결과 · 다음 질문 {state.voteResult.next}표 / 이어가기 {state.voteResult.keep}표</p>}
           <p className="group-question-prompt"><strong>{question.prompt}</strong></p>
+          <p>원하는 답을 선택해 주세요. 시간이 끝나기 전까지 바꿀 수 있어요.</p>
           <div className="group-choices">
             {([['A', question.a], ['B', question.b], ['skip', '선택 안 함']] as const).map(([choice, label]) => (
-              <button key={choice} type="button" className="ui-button ui-choice" onClick={() => dispatch({ type: 'choose', choice, now: performance.now() })}>
+              <button key={choice} type="button" className="ui-button ui-choice" data-choice={choice} aria-pressed={state.ownChoice === choice} onClick={() => dispatch({ type: 'choose', choice, now: performance.now() })}>
                 {choice === 'skip' ? label : <><span className="group-choice-key">{choice}.</span><span>{label}</span></>}
               </button>
             ))}
           </div>
         </section>}
         {state.phase === 'talk' && <section className="group-question ui-stack">
-          <div className="ui-card"><strong>{question.prompt}</strong><p>A. {question.a}</p><p>B. {question.b}</p></div>
-          {state.firstSpeaker !== undefined && <p className="ui-status" role="status">첫 발화자 · {seats[state.firstSpeaker]?.guest?.nickname}</p>}
+          <div className="group-question-prompt"><strong>{question.prompt}</strong></div>
+          <div className="group-choices group-answer-summary">
+            <p className="ui-card" data-choice="A"><strong>A.</strong> {question.a}</p>
+            <p className="ui-card" data-choice="B"><strong>B.</strong> {question.b}</p>
+          </div>
+          {state.firstSpeaker !== undefined && <p className="ui-status" role="status">첫 발화자 · {seats[participantOrder[state.firstSpeaker]]?.guest?.nickname}</p>}
           {state.continuing && <p className="ui-status" role="status">같은 질문을 이어갑니다. 다음 질문 {state.voteResult?.next}표 / 이어가기 {state.voteResult?.keep}표</p>}
           <details className="ui-card" key={state.question}><summary>후속 질문 보기</summary><p>{question.followUp}</p></details>
         </section>}
-        {state.phase === 'vote' && <section className="group-question ui-stack">
-          <p>다음 타임에 어떤 이야기를 할까요? 동률이면 같은 질문을 이어갑니다.</p>
-          <div className="ui-actions">
-            <button type="button" className="ui-button" onClick={() => dispatch({ type: 'vote', vote: 'next', now: performance.now() })}>다음 질문</button>
-            <button type="button" className="ui-button" onClick={() => dispatch({ type: 'vote', vote: 'continue', now: performance.now() })}>같은 질문 이어가기</button>
-          </div>
-        </section>}
-        <ul className="group-characters" aria-label="그룹 참가자 자리">
+        {roundEnding && (state.round === TALK_ROUNDS ?
+          <p className="ui-status group-round-ending" role="status">대화가 끝나면 비공개 호감 선택으로 이동합니다.</p> :
+          <section className="group-round-ending ui-card ui-stack" aria-label="다음 타임 투표">
+            <strong>다음 타임에 어떤 이야기를 할까요?</strong>
+            <div className="ui-actions">
+              <button type="button" className="ui-button" disabled={Boolean(state.ownVote)} aria-pressed={state.ownVote === 'next'}
+                onClick={() => dispatch({ type: 'vote', vote: 'next', now: performance.now() })}>다음 질문</button>
+              <button type="button" className="ui-button" disabled={Boolean(state.ownVote)} aria-pressed={state.ownVote === 'continue'}
+                onClick={() => dispatch({ type: 'vote', vote: 'continue', now: performance.now() })}>같은 질문 이어가기</button>
+            </div>
+            <p role="status">{state.ownVote ? '투표했습니다. 대화를 계속해 주세요.' : '대화는 계속됩니다. 동률이면 같은 질문을 이어갑니다.'}</p>
+          </section>)}
+        <ul className={'group-characters' + (state.choices ? ' group-characters-revealed' : '')} aria-label="그룹 참가자 자리">
           {seats.map(({ type, guest, own }, index) => {
+            const choice = state.choices?.[participantOrder.indexOf(index)]
             const nickname = guest?.nickname ?? '빈 자리'
-            const intro = DEMO_INTROS[index]
-            return <li key={index} className="group-seat">
-              {state.phase === 'intro' && <div className="group-profile-card ui-card"><strong>{nickname}</strong><p>{intro}</p></div>}
+            return <li key={index} className="group-seat" data-choice={choice} data-speaking={speakingSeats.includes(index) || undefined}>
+              {(state.phase === 'intro' || profile === index) && <div className="group-profile-card ui-card">
+                <GroupProfile school={campusName} index={index} />
+              </div>}
+              {speakingSeats.includes(index) && <span className="group-choice-result">말하는 중</span>}
+              {choice && <div className="group-choice-result">{CHOICE_LABEL[choice]}</div>}
               <button type="button" className="group-avatar ui-focus" aria-label={nickname + ' 프로필 확인'} aria-expanded={profile === index && state.phase !== 'intro'}
                 disabled={state.phase === 'intro'} onClick={() => setProfile(profile === index ? undefined : index)}>
                 {guest && <img className="seat-avatar" src={AVATAR_ART[type]} alt="" width={128} height={160} />} <span className={own ? 'group-name group-name-own' : 'group-name'}>{nickname}</span>
               </button>
-              {state.choices && <div className="group-choice-result">선택 <strong>{CHOICE_LABEL[state.choices[index]]}</strong></div>}
             </li>
           })}
         </ul>
-        {state.phase !== 'intro' && profile !== undefined && (
-          <aside className="ui-card" aria-label="참가자 프로필" role="status">
-            <strong>{seats[profile]?.guest?.nickname}</strong><p>{DEMO_INTROS[profile]}</p>
-          </aside>
-        )}
       </div>}
       </div>
       <div className="group-session-tools">

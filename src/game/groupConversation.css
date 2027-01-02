@@ -271,3 +271,41 @@
   .group-avatar .seat-avatar, .pair-room .seat-avatar { width: 60px; }
   .group-choices .ui-choice { min-height: 44px; }
 }
+
+/* 질문 영역과 마감 전 투표 배치 */
+.group-session-preview .group-stage { grid-template-rows: none; }
+.group-session-preview .group-characters { grid-row: auto; }
+.group-intro-guide { text-align: center; }
+.group-intro-guide h4 { margin: 0 0 6px; font-size: clamp(18px, 2.4vw, 28px); }
+.group-intro-guide p, .group-round-ending p { margin: 0; }
+.group-round-ending { justify-self: center; width: min(100%, 604px); box-sizing: border-box; }
+.group-choice-key { color: #202020; }
+.group-choices [data-choice='A'] .group-choice-key { background: #ffd43b; }
+.group-choices [data-choice='B'] .group-choice-key { background: #8749db; color: white; }
+.group-choices [data-choice='A'] { border-bottom: 3px solid #c49700; }
+.group-choices [data-choice='B'] { border-bottom: 3px solid #8749db; }
+.group-choices .ui-choice[aria-pressed='true'], .group-round-ending [aria-pressed='true'] {
+  outline: 2px solid var(--ui-ink);
+  outline-offset: -2px;
+}
+.group-answer-summary p { margin: 0; }
+.group-characters-revealed {
+  padding: 10px;
+  box-sizing: border-box;
+  background: linear-gradient(90deg, #ffd43b38 50%, #8749db36 50%);
+}
+.group-characters-revealed .group-seat[data-choice='A'] { order: -1; }
+.group-characters-revealed .group-seat[data-choice='B'] { order: 1; }
+.group-seat[data-choice='A'] .group-choice-result { background: #ffd43b; }
+.group-seat[data-choice='B'] .group-choice-result { background: #8749db; color: white; }
+.group-seat[data-speaking='true'] .group-avatar { outline: 3px solid var(--ui-accent, #55b58a); }
+.group-profile-card { overflow-wrap: anywhere; }
+.group-profile-card p { margin: 2px 0; }
+.group-stage[data-phase='talk'] .group-question { gap: 8px; padding-block: 12px; }
+.group-stage[data-phase='talk'] .group-question details { padding: 4px 8px; }
+
+@media (max-height: 520px) {
+  .group-stage .group-demo-label { position: static; order: 1; }
+  .group-session-preview .group-stage { min-height: 100%; padding-bottom: 10px; }
+  .group-session-preview .group-profile-card p { font-size: 12px; }
+}

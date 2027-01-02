@@ -388,14 +388,14 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
           focusGame()
         }} onReport={() => openSupport('report')} />}
       {dialog && (
-        <Modal dialogRef={dialogElement} title={dialog.name} className={groupInProgress ? 'group-session-modal' : undefined} wide={dialog.kind === 'group'}
+        <Modal dialogRef={dialogElement} title={dialog.name} className={groupInProgress ? 'group-session-modal' : dialog.kind === 'group' ? 'group-lobby-modal' : undefined} wide={dialog.kind === 'group'}
           onRequestClose={groupInProgress ? () => setGroupExitRequested(true) : undefined}
           onClose={closeDialog}>
           {dialog.kind === 'report' && <SafetyNotice initialKind="report" />}
           {dialog.kind === 'support' && <SafetyNotice />}
           {dialog.kind === 'exit' && <p>이벤트 종료 연동은 준비 중입니다.</p>}
           {dialog.kind === 'connections' && <p>내 연결 조회는 준비 중입니다.</p>}
-          {groupInProgress && campusLobby && lobby.session && <GroupConversation seats={campusLobby.seats} campusBackdrop={space === 'plaza' ? undefined : CAMPUS_ART[space]}
+          {groupInProgress && campusLobby && lobby.session && <GroupConversation seats={campusLobby.seats} campusName={space === 'plaza' ? '' : CAMPUSES_BY_KEY[space].name} campusBackdrop={space === 'plaza' ? undefined : CAMPUS_ART[space]}
             startedAt={lobby.session.startsAt} setIndex={INITIAL_LOBBY.remaining - lobby.remaining - 1}
             exitRequested={groupExitRequested} onAskExit={() => setGroupExitRequested(true)} onStay={() => setGroupExitRequested(false)}
             onExit={() => dialogElement.current?.close()} onPairSpace={showPairSpace}
@@ -403,7 +403,9 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
               groupCancelled.current = true
               dialogElement.current?.close()
             } : undefined} />}
-          {dialog.kind === 'group' && !groupInProgress && space !== 'plaza' && campusLobby && <GroupLobby lobby={campusLobby}
+          {dialog.kind === 'group' && !groupInProgress && space !== 'plaza' && campusLobby && <GroupLobby lobby={campusLobby} campusName={CAMPUSES_BY_KEY[space].name} place={CAMPUSES_BY_KEY[space].place}
+            onReturnToPlaza={() => { dialogElement.current?.close(); enterSpace('plaza') }}
+            onGuestLeftDemo={showSafetyDemo ? () => dispatchLobby({ type: 'guestLeftDemo', now: performance.now() }) : undefined}
             remaining={lobby.remaining} notice={lobby.notice}
             onJoin={(seat) => dispatchLobby({ type: 'join', campus: space, seat, now: performance.now() })}
             onCancel={() => {
