@@ -53,6 +53,9 @@ const SCENARIOS = [
 const CANDIDATE_SPOTS = [{ x: 22.7, y: 78 }, { x: 73.9, y: 79.5 }]
 const OTHER_SPOTS = [{ x: 39, y: 85.5 }, { x: 55.4, y: 87.5 }]
 
+// 종료 예고를 잠시 보여 주는 시간
+const NOTICE_VISIBLE_MS = 4000
+
 function clock(ms: number) {
   const total = Math.ceil(Math.max(0, ms) / 1000)
   return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0')
@@ -351,7 +354,7 @@ export function PrivateConnectionDemo({
             <span className="connection-clock" role="timer" aria-label="남은 대화 시간">{clock(phase === 'pair' ? left : 0)}</span>
           </div>
           <div className="connection-notice" role="status">
-            {phase === 'pair' && left <= timing.notice && <p>곧 대화가 끝나요</p>}
+            {phase === 'pair' && left <= timing.notice && left > timing.notice - NOTICE_VISIBLE_MS && <p>{timing.notice / 1000}초 뒤 대화가 끝나요</p>}
           </div>
           <div className="connection-mic">
             <button type="button" aria-pressed={!muted} aria-label="내 마이크" onClick={onToggleMic}>
