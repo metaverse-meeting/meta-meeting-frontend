@@ -36,8 +36,6 @@ const campus: Omit<Space, 'name'> = {
   ],
   interactions: [
     { kind: 'portal', id: 'plaza', name: '공동 광장', destination: 'plaza', x: 480, y: 555, range: 42, color: '#72b9ac' },
-    { kind: 'sign', id: 'guide', name: '공간 안내', x: 353, y: 434, range: 40, color: '#e4ccb0',
-      description: '아래쪽 포털로 공동 광장에 돌아갈 수 있습니다.' },
   ],
 }
 
@@ -45,9 +43,8 @@ export const CAMPUSES_BY_KEY = Object.fromEntries(CAMPUSES.map((entry) => [entry
   Record<Exclude<SpaceKey, 'plaza'>, (typeof CAMPUSES)[number]>
 
 export const SPACES: Record<SpaceKey, Space> = {
-  ...Object.fromEntries(CAMPUSES.map(({ key, name, color, place }): [SpaceKey, Space] => [key, {
+  ...Object.fromEntries(CAMPUSES.map(({ key, name, color }): [SpaceKey, Space] => [key, {
     ...campus, name,
-    interactions: [...campus.interactions, { kind: 'group', id: 'place', name: place, x: 480, y: 254, range: 42, color: '#daa65c' }],
     obstacles: campus.obstacles.map((item) => item.kind === 'house' ? { ...item, color } : item),
   }])) as Record<Exclude<SpaceKey, 'plaza'>, Space>,
   plaza: {
@@ -76,8 +73,7 @@ export function getDesignCampus(key: Exclude<SpaceKey, 'plaza'>): Space {
     ],
     interactions: fallback.interactions.map((target) => ({
       ...target,
-      ...(target.kind === 'group' ? { x: 920, y: 625 } :
-        target.kind === 'portal' ? { x: 720, y: 752 } : { x: 390, y: 625 }),
+      x: 720, y: 752,
       range: 62,
     })),
   }
