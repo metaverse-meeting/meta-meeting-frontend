@@ -1,3 +1,4 @@
+import type { MetaverseProfile } from '../pages/onboarding/onboardingState.ts'
 import type { SpaceKey } from '../metaverse/spaces.ts'
 
 export type Campus = Exclude<SpaceKey, 'plaza'>
@@ -94,4 +95,9 @@ export function updateLobby(state: LobbyState, action: LobbyAction): LobbyState 
     case 'clearNotice':
       return state.notice ? { ...state, notice: '' } : state
   }
+}
+
+// 온보딩 사용자 좌석과 로컬 대화 참가 조건
+export function getGroupParticipation(profile?: Pick<MetaverseProfile, 'gender' | 'microphone'>) {
+  return { seat: profile?.gender, allowed: !profile || profile.microphone === 'passed' }
 }

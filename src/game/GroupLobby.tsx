@@ -11,11 +11,14 @@ import locationIcon from '../assets/plaza/location.svg'
 import sendIcon from '../assets/plaza/send.svg'
 import { CHAT_MAX_LENGTH, readChatText } from '../metaverse/prototypeProtocol'
 import { useEffect, useRef, useState } from 'react'
-import { AVATAR_ART } from '../assets/designAssets'
-import { AVAILABILITY_LABEL, type SeatType, readLobby } from './groupLobbyDemo'
+import type { MetaverseProfile } from '../session'
+import { AVATAR_ART, getChatFace, ONBOARDING_AVATAR_ART } from '../assets/designAssets'
+import { AVAILABILITY_LABEL, type SeatType, readLobby, type getGroupParticipation } from './groupLobbyDemo'
 import './groupLobby.css'
 
 type Props = {
+  profile?: MetaverseProfile
+  participation: ReturnType<typeof getGroupParticipation>
   lobby: ReturnType<typeof readLobby>
   campusName: string
   place: string
@@ -31,8 +34,8 @@ type Props = {
 }
 
 // 대기실 전용 로컬 메시지 입력
-function LobbyChat({ open, onClose, onChatFocus, onReturnToGame }: {
-  open: boolean; onClose: () => void; onChatFocus: Props['onChatFocus']; onReturnToGame: Props['onReturnToGame']
+function LobbyChat({ profile, open, onClose, onChatFocus, onReturnToGame }: {
+  profile?: MetaverseProfile; open: boolean; onClose: () => void; onChatFocus: Props['onChatFocus']; onReturnToGame: Props['onReturnToGame']
 }) {
   const [draft, setDraft] = useState('')
   const [messages, setMessages] = useState<string[]>([])
@@ -49,7 +52,7 @@ function LobbyChat({ open, onClose, onChatFocus, onReturnToGame }: {
       </header>
       <p className="ui-muted">로컬 시연 · 이 탭에만 표시</p>
       <div ref={log} className="lobby-chat-log" role="log" aria-label="대기실 로컬 메시지">
-        {messages.map((message, index) => <p key={index}><strong>나 </strong>{message}</p>)}
+        {messages.map((message, index) => <p key={index}><strong>{profile ? <><img className="chat-avatar" src={getChatFace(32, profile.avatarId)} alt="" width={32} height={32} /> {profile.nickname} (나) </> : "나 "}</strong>{message}</p>)}
       </div>
       <form className="ui-form-row" onFocus={() => onChatFocus(true)} onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) onChatFocus(false)
@@ -79,7 +82,7 @@ function LobbyChat({ open, onClose, onChatFocus, onReturnToGame }: {
 const SEAT_LABEL = { women: '여성', men: '남성' }
 
 // 대학별 그룹 좌석과 대기 조작 표시
-export function GroupLobby({ lobby, campusName, place, remaining, notice, onJoin, onCancel, onCancelDemo, onGuestLeftDemo, onReturnToPlaza, onChatFocus, onReturnToGame }: Props) {
+export function GroupLobby({ profile, participation, lobby, campusName, place, remaining, notice, onJoin, onCancel, onCancelDemo, onGuestLeftDemo, onReturnToPlaza, onChatFocus, onReturnToGame }: Props) {
   const [menu, setMenu] = useState<'chat' | 'report'>()
   const waiting = lobby.phase === 'waiting' || lobby.phase === 'countdown'
   const [seat, setSeat] = useState<SeatType>('women')
@@ -105,7 +108,7 @@ export function GroupLobby({ lobby, campusName, place, remaining, notice, onJoin
         </div>
       </nav>
       <div className="lobby-left">
-        <LobbyChat open={menu === 'chat'} onClose={closeMenu} onChatFocus={onChatFocus} onReturnToGame={onReturnToGame} />
+        <LobbyChat profile={profile} open={menu === 'chat'} onClose={closeMenu} onChatFocus={onChatFocus} onReturnToGame={onReturnToGame} />
         <div id="lobby-support" className="ui-card" hidden={menu !== 'report'}><SafetyNotice initialKind="report" /></div>
       </div>
       <aside className="lobby-column" aria-label="캠퍼스 그룹 참여">
@@ -135,9 +138,9 @@ export function GroupLobby({ lobby, campusName, place, remaining, notice, onJoin
         {(['women', 'men'] as const).map((type) => (
           <li key={type} className="lobby-seat-section">
             <strong>{SEAT_LABEL[type]} {lobby.seats.filter((slot) => slot.type === type && slot.guest).length}/2</strong>
-            <ul>{lobby.seats.filter((slot) => slot.type === type).map(({ guest }, index) => (
+            <ul>{lobby.seats.filter((slot) => slot.type === type).map(({ guest, own }, index) => (
               <li key={index} className={guest ? 'lobby-seat ui-card lobby-seat-filled' : 'lobby-seat ui-card'}>
-                {guest ? <><img className="seat-avatar" src={AVATAR_ART[type]} alt="" width={64} height={80} /><strong>{guest.nickname}</strong></>
+                {guest ? <><img className="seat-avatar" src={(own && profile && ONBOARDING_AVATAR_ART[profile.avatarId]) || AVATAR_ART[type]} alt="" width={64} height={80} /><strong>{own && profile ? profile.nickname : guest.nickname}</strong></>
                   : <><span className="lobby-empty-seat" aria-hidden="true" /><span>빈 자리</span></>}
               </li>
             ))}</ul>
@@ -148,17 +151,18 @@ export function GroupLobby({ lobby, campusName, place, remaining, notice, onJoin
       {lobby.phase === 'idle' && (lobby.canJoin ? (
         <form className="ui-stack" onSubmit={(event) => {
           event.preventDefault()
-          onJoin(seat)
+          if (participation.allowed) onJoin(participation.seat ?? seat)
         }}>
-          <fieldset className="lobby-seat-choice">
+          {!participation.seat && <fieldset className="lobby-seat-choice">
             <legend>시연 좌석 유형</legend>
             {(['women', 'men'] as const).map((type) => (
               <label key={type} className="ui-option ui-choice">
                 <input type="radio" name="demo-seat" checked={seat === type} onChange={() => setSeat(type)} /> {SEAT_LABEL[type]}
               </label>
             ))}
-          </fieldset>
-          <div className="ui-actions"><button type="submit" className="ui-button ui-primary">그룹 참여</button></div>
+          </fieldset>}
+          {!participation.allowed && <p className="ui-status ui-warning">마이크 점검에서 소리가 확인되어야 그룹 대화에 참여할 수 있어요.</p>}
+          <div className="ui-actions"><button type="submit" className="ui-button ui-primary" disabled={!participation.allowed}>그룹 참여</button></div>
         </form>
       ) : (
         <p className="ui-status ui-warning" role="status">{

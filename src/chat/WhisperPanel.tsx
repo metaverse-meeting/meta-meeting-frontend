@@ -1,4 +1,4 @@
-import { getDemoAvatarId, WORLD_AVATAR_ART } from '../assets/designAssets'
+import { getChatFace } from '../assets/designAssets'
 import sendIcon from '../assets/plaza/send.svg'
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch } from 'react'
 import { CHAT_MAX_LENGTH, readChatText } from '../metaverse/prototypeProtocol'
@@ -87,7 +87,7 @@ export function WhisperPanel({ peer, nearby, checkNearby, state, dispatch, onClo
   return (
     <section className="whisper-panel map-panel ui-stack" data-phase={session?.phase ?? 'preview'} aria-label="귓속말 시연">
       <header>
-        <img className="whisper-avatar" src={WORLD_AVATAR_ART[getDemoAvatarId(peer.id)]} alt="" width={40} height={40} />
+        <img className="whisper-avatar" src={getChatFace(40, undefined, peer.id)} alt="" width={40} height={40} />
         <strong>{session?.phase === 'active' ? peer.nickname + '님과 귓속말 중'
           : session?.phase === 'pending' ? peer.nickname + (session.direction === 'incoming' ? '님이 대화하고 싶어 해요' : '님의 답을 기다리고 있어요')
             : peer.nickname + ' · 귓속말 시연'}</strong>

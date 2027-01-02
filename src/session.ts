@@ -1,9 +1,13 @@
+import type { MetaverseProfile } from './pages/onboarding/onboardingState'
+export type { MetaverseProfile } from './pages/onboarding/onboardingState'
+
 export const LOCAL_DEMO = import.meta.env.DEV && Boolean(import.meta.hot)
 
 export type MetaverseSession = {
   status: 'authenticated'
   user: { id: string; nickname: string }
   onboardingComplete: boolean
+  profile?: MetaverseProfile
   getAccessToken(): string | undefined
 }
 
