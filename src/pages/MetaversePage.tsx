@@ -5,11 +5,11 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { CAMPUS_ART } from '../assets/designAssets'
 import { GroupConversation } from '../game/GroupConversation'
 import { GroupLobby } from '../game/GroupLobby'
-import { AVAILABILITY_LABEL, INITIAL_LOBBY, readLobby, updateLobby } from '../game/groupLobbyDemo'
+import { AVAILABILITY_LABEL, INITIAL_LOBBY, getGroupParticipation, readLobby, updateLobby } from '../game/groupLobbyDemo'
 import { SafetyNotice } from '../ui/SafetyNotice'
 import { safetyLog } from '../game/safetyEvents'
 import { isSafetyDemoEnabled } from '../game/safetyDemo'
-import { LOCAL_DEMO, type MetaverseSession } from '../session'
+import { LOCAL_DEMO, type MetaverseProfile, type MetaverseSession } from '../session'
 import { Modal } from '../ui/Modal'
 import { ChatPanel } from '../chat/ChatPanel'
 import { WhisperPanel } from '../chat/WhisperPanel'
@@ -69,7 +69,11 @@ function PlazaWelcome({ onStart }: { onStart: () => void }) {
 }
 
 // 메타버스 화면과 공간별 UI 연결
-function MetaversePage({ session }: { session?: MetaverseSession }) {
+function MetaversePage({ session, demoProfile }: { session?: MetaverseSession; demoProfile?: MetaverseProfile }) {
+  const profile = session ? session.profile : demoProfile
+  const nickname = session?.user.nickname ?? demoProfile?.nickname
+  const avatarId = profile?.avatarId
+  const participation = getGroupParticipation(profile)
   const useStomp = Boolean(session) || import.meta.env.VITE_REALTIME_TRANSPORT === 'stomp'
   const [showCoordinates] = useState(() => new URLSearchParams(window.location.search).get('coords') === '1')
   const [showSafetyDemo] = useState(isSafetyDemoEnabled)
@@ -234,7 +238,8 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
     const frame = requestAnimationFrame(() => {
       const onChatEntry = (entry: ChatEntry) => {
         if (activeSpace.current !== 'plaza') return
-        setChat((current) => [...current.slice(1 - CHAT_ENTRY_LIMIT), entry])
+        const displayEntry = entry.kind === 'message' && entry.own && nickname ? { ...entry, nickname } : entry
+        setChat((current) => [...current.slice(1 - CHAT_ENTRY_LIMIT), displayEntry])
         if (entry.kind === 'message') game.current?.showChatBubble(entry)
       }
       multiplayer.current = useStomp
@@ -260,7 +265,7 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
         onInteract: (interaction) => {
           if (interaction.kind === 'portal') enterSpace(interaction.destination)
         },
-      })
+      }, nickname ? { nickname, avatarId } : undefined)
       if (activeSpace.current !== 'plaza') {
         multiplayer.current.disconnect()
         game.current.enterSpace(activeSpace.current)
@@ -290,7 +295,7 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
       multiplayer.current = null
       game.current = null
     }
-  }, [checkNearby, credentials, enterSpace, requestWhisper, session, showCoordinates, useStomp])
+  }, [checkNearby, credentials, enterSpace, requestWhisper, session, nickname, avatarId, showCoordinates, useStomp])
 
   // 모달 종료와 그룹 상태 및 입력 복원
   function closeDialog() {
@@ -370,6 +375,8 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
             onUnreadChange={setUnread}
             connected={connection.status === 'connected'}
             entries={chat}
+            ownNickname={nickname}
+            ownAvatarId={avatarId}
             demoReplies={!useStomp}
             onReport={() => openSupport('report')}
             onSend={(draft) => multiplayer.current?.sendChat(draft) ?? Promise.resolve('disconnected')}
@@ -444,8 +451,10 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
           {space !== 'plaza' && !groupInProgress && campusLobby && <GroupLobby key={space} lobby={campusLobby} campusName={CAMPUSES_BY_KEY[space].name} place={CAMPUSES_BY_KEY[space].place}
             onReturnToPlaza={() => enterSpace('plaza')} onChatFocus={setChatFocus} onReturnToGame={focusGame}
             onGuestLeftDemo={showSafetyDemo ? () => dispatchLobby({ type: 'guestLeftDemo', now: performance.now() }) : undefined}
-            remaining={lobby.remaining} notice={lobby.notice}
-            onJoin={(seat) => dispatchLobby({ type: 'join', campus: space, seat, now: performance.now() })}
+            remaining={lobby.remaining} notice={lobby.notice} profile={profile} participation={participation}
+            onJoin={(seat) => {
+              if (participation.allowed) dispatchLobby({ type: 'join', campus: space, seat: participation.seat ?? seat, now: performance.now() })
+            }}
             onCancel={() => {
               const now = performance.now()
               if (lobby.session && now < lobby.session.startsAt) safetyLog.record('group_wait_cancelled')
@@ -465,7 +474,7 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
           {dialog.kind === 'support' && <SafetyNotice />}
           {dialog.kind === 'exit' && <p>이벤트 종료 연동은 준비 중입니다.</p>}
           {dialog.kind === 'connections' && <p>내 연결 조회는 준비 중입니다.</p>}
-          {groupInProgress && campusLobby && lobby.session && <GroupConversation seats={campusLobby.seats} campusName={space === 'plaza' ? '' : CAMPUSES_BY_KEY[space].name} campusBackdrop={space === 'plaza' ? undefined : CAMPUS_ART[space]}
+          {groupInProgress && campusLobby && lobby.session && <GroupConversation profile={profile} seats={campusLobby.seats} campusName={space === 'plaza' ? '' : CAMPUSES_BY_KEY[space].name} campusBackdrop={space === 'plaza' ? undefined : CAMPUS_ART[space]}
             startedAt={lobby.session.startsAt} setIndex={INITIAL_LOBBY.remaining - lobby.remaining - 1}
             exitRequested={groupExitRequested} onAskExit={() => setGroupExitRequested(true)} onStay={() => setGroupExitRequested(false)}
             onExit={() => dialogElement.current?.close()} onPairSpace={showPairSpace}

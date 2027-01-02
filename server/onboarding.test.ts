@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { getGroupParticipation } from '../src/game/groupLobbyDemo.ts'
 import { createOnboardingDemo, DEMO_EMAIL_CODE, DEMO_INVITES, DEMO_TAKEN_NICKNAME } from '../src/pages/onboarding/onboardingDemo.ts'
 import {
-  formatRemaining, getDetailError, getNicknameError, getRequiredPath, isCompleteCode, isEmail, MBTI_TYPES,
+  formatRemaining, getCompletedProfile, getDetailError, getNicknameError, getRequiredPath, isCompleteCode, isEmail, MBTI_TYPES,
   type ProfileDraft, type Progress,
 } from '../src/pages/onboarding/onboardingState.ts'
 
@@ -69,4 +70,29 @@ test('demo email code locks after five mistakes, expires and recovers with a new
   assert.equal((await api.verifyCode(DEMO_EMAIL_CODE)).status, 'verified')
   assert.equal((await api.saveProfile({ ...draft, nickname: DEMO_TAKEN_NICKNAME })).status, 'nicknameTaken')
   assert.equal((await api.saveProfile(draft)).status, 'saved')
+})
+
+test('only completed onboarding hands a profile to the local metaverse', () => {
+  const completed: Progress = {
+    invited: true, verified: true, profileSaved: true, school: '인천대학교',
+    draft: { ...draft, nickname: ' 별이 ', mbti: 'INFP', ideal: ' ' },
+    microphone: 'passed',
+  }
+  for (const patch of [{ invited: false }, { verified: false }, { profileSaved: false }, { microphone: undefined }]) {
+    assert.equal(getCompletedProfile({ ...completed, ...patch }), undefined)
+  }
+  assert.deepEqual(getCompletedProfile(completed), {
+    nickname: '별이', gender: 'women', avatarId: 'woman-bob', school: '인천대학교',
+    major: '경영학과', age: 22, mbti: 'INFP', ideal: undefined, microphone: 'passed',
+  })
+})
+
+test('onboarded group participation requires a passing microphone check and uses the profile seat', () => {
+  assert.deepEqual(getGroupParticipation(), { seat: undefined, allowed: true })
+  for (const gender of ['women', 'men'] as const) {
+    assert.deepEqual(getGroupParticipation({ gender, microphone: 'passed' }), { seat: gender, allowed: true })
+    for (const microphone of ['failed', 'skipped'] as const) {
+      assert.deepEqual(getGroupParticipation({ gender, microphone }), { seat: gender, allowed: false })
+    }
+  }
 })

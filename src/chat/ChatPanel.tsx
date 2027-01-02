@@ -1,4 +1,4 @@
-import { getDemoAvatarId, WORLD_AVATAR_ART } from '../assets/designAssets'
+import { getChatFace } from '../assets/designAssets'
 import sendIcon from '../assets/plaza/send.svg'
 import replyClose from '../assets/plaza/reply-close.svg'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -23,6 +23,8 @@ type Props = {
   onUnreadChange: (count: number) => void
   connected: boolean
   entries: ChatEntry[]
+  ownNickname?: string
+  ownAvatarId?: string
   demoReplies?: boolean
   onReport?: () => void
   onSend: (draft: string) => Promise<ChatResult>
@@ -31,7 +33,7 @@ type Props = {
 }
 
 // 공개 채팅 입력과 로컬 답글·알림 표시
-export function ChatPanel({ covered, expanded, onOpen, onClose, onUnreadChange, connected, entries, demoReplies, onReport, onSend, onFocusChange, onReturnToGame }: Props) {
+export function ChatPanel({ covered, expanded, onOpen, onClose, onUnreadChange, connected, entries, ownNickname, ownAvatarId, demoReplies, onReport, onSend, onFocusChange, onReturnToGame }: Props) {
   const log = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const focusOnOpen = useRef(false)
@@ -78,7 +80,7 @@ export function ChatPanel({ covered, expanded, onOpen, onClose, onUnreadChange, 
   }, [covered, entries, expanded, replies])
 
   function appendReply(target: ReplyTarget, own: boolean, text: string) {
-    const entry = { id: 'local-reply-' + ++replySequence.current, nickname: own ? '나' : '시연 참가자', text, target, own }
+    const entry = { id: 'local-reply-' + ++replySequence.current, nickname: own ? ownNickname ?? '나' : '시연 참가자', text, target, own }
     setReplies((current) => [...current.slice(-49), entry])
     if (!own) setNotice((current) => ({ count: (current?.count ?? 0) + 1, target, replyId: entry.id }))
   }
@@ -143,7 +145,7 @@ export function ChatPanel({ covered, expanded, onOpen, onClose, onUnreadChange, 
                 <li key={entry.id} id={entry.id} tabIndex={-1} className={entry.kind === 'message' ? (entry.own ? 'chat-own' : '') : 'chat-notice'}>
                   {entry.kind === 'message' ? (
                     <div className="chat-message">
-                      {demoReplies && <img className="chat-avatar" src={WORLD_AVATAR_ART[getDemoAvatarId(entry.senderId)]} alt="" width={40} height={40} />}
+                      {(demoReplies || (entry.own && ownAvatarId)) && <img className="chat-avatar" src={getChatFace(40, entry.own ? ownAvatarId : undefined, entry.senderId)} alt="" width={40} height={40} />}
                       <div className="chat-message-body"><strong>{entry.nickname}{entry.own && ' (나)'}</strong><div>{entry.text}</div>
                       {demoReplies && <div className="chat-entry-actions">
                         <button className="ui-button" type="button" onClick={() => selectReply(entry)}>답글</button>
@@ -162,7 +164,7 @@ export function ChatPanel({ covered, expanded, onOpen, onClose, onUnreadChange, 
                 </li>
               ))}
               {replies.map((entry) => <li key={entry.id} id={entry.id} tabIndex={-1} className={entry.own ? 'chat-thread-reply chat-own' : 'chat-thread-reply'}>
-                <strong>{entry.nickname} · 로컬 답글</strong>
+                <strong><img className="chat-avatar" src={getChatFace(32, entry.own ? ownAvatarId : undefined, entry.id)} alt="" width={32} height={32} /> {entry.nickname} · 로컬 답글</strong>
                 <div className="chat-reply-reference">↳ {entry.target.nickname} · {entry.target.text}</div>
                 <div>{entry.text}</div>
                 <div className="chat-entry-actions">
