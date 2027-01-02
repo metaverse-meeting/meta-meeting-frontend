@@ -53,3 +53,13 @@ test('decline and no response both keep contact private', () => {
     assert.equal('contact' in final, false)
   }
 })
+
+test('report ends the pair talk or the decision without revealing contact', () => {
+  const decide = reachConsent()
+  const pair = { ...decide, phase: 'pair', now: 1300, deadlineAt: 301300 } as typeof decide
+  for (const state of [pair, decide]) {
+    assert.deepEqual(advanceConnection(config, state, { type: 'report', now: 361300 }), { phase: 'private', reason: 'reported' })
+  }
+  const ballot = startConnection(0, config)
+  assert.equal(advanceConnection(config, ballot, { type: 'report', now: 1 }), ballot)
+})

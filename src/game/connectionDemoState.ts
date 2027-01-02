@@ -1,7 +1,7 @@
 type Scenario = 'mutual' | 'unmatched' | 'decline' | 'silent'
 type Deadline = { now: number; deadlineAt: number }
 type Decision = Deadline & { peer: number }
-type Terminal = { phase: 'unmatched' | 'private'; reason: 'none' | 'timeout' | 'declined' }
+type Terminal = { phase: 'unmatched' | 'private'; reason: 'none' | 'timeout' | 'declined' | 'reported' }
 export type ConnectionState =
   | ({ phase: 'ballot' } & Deadline)
   | ({ phase: 'ballotSent'; target: number | null } & Deadline)
@@ -12,8 +12,8 @@ export type ConnectionState =
   | Terminal
 
 export const CONNECTION_TIMINGS = {
-  standard: { ballot: 30_000, result: 1200, pair: 300_000, consent: 60_000 },
-  quick: { ballot: 12_000, result: 700, pair: 12_000, consent: 12_000 },
+  standard: { ballot: 30_000, result: 1200, move: 2500, pair: 300_000, notice: 30_000, consent: 60_000 },
+  quick: { ballot: 12_000, result: 700, move: 1500, pair: 12_000, notice: 6_000, consent: 12_000 },
 }
 
 export type ConnectionConfig = {
@@ -27,6 +27,7 @@ export type ConnectionAction =
   | { type: 'submitBallot'; target: number | null; now: number }
   | { type: 'enterPair'; now: number }
   | { type: 'keepPrivate'; now: number }
+  | { type: 'report'; now: number }
   | { type: 'allowShare'; handle: string; confirmed: boolean; now: number }
 
 export function startConnection(now: number, config: ConnectionConfig): ConnectionState {
@@ -65,9 +66,11 @@ export function advanceConnection(config: ConnectionConfig, state: ConnectionSta
       if (action.type === 'enterPair') return { phase: 'pair', peer: state.peer, now, deadlineAt: now + config.timing.pair }
       break
     case 'pair':
+      if (action.type === 'report') return { phase: 'private', reason: 'reported' }
       if (now >= state.deadlineAt) return decide(state.peer, now, config.timing.consent)
       break
     case 'decide':
+      if (action.type === 'report') return { phase: 'private', reason: 'reported' }
       if (now >= state.deadlineAt) return { phase: 'private', reason: 'timeout' }
       if (action.type === 'keepPrivate') return { phase: 'private', reason: 'declined' }
       if (action.type === 'allowShare' && action.confirmed && normalizeHandle(action.handle)) {

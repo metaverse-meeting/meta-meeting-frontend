@@ -6,6 +6,7 @@ import { AVATAR_ART } from '../assets/designAssets'
 import { SafetyNotice } from '../ui/SafetyNotice'
 import { safetyLog } from './safetyEvents'
 import { PrivateConnectionDemo } from './PrivateConnectionDemo'
+import type { PairScene } from './pairScenes'
 import { useScreenFocus } from '../ui/useScreenFocus'
 import { GROUP_QUESTION_SETS } from './groupQuestions'
 import { advanceGroup, CHOICE_LABEL, GROUP_TIMINGS, startGroupSession, isRoundEnding, TALK_ROUNDS, type GroupAction, type GroupState } from './groupSessionDemo'
@@ -15,6 +16,8 @@ type Seat = { type: 'women' | 'men'; own: boolean; guest?: { nickname: string; a
 type Props = {
   seats: readonly Seat[]
   campusName: string
+  place: string
+  pairScene?: PairScene
   speakingSeats?: readonly number[]
   campusBackdrop?: string
   startedAt: number
@@ -63,7 +66,7 @@ function MicControls({ voice, onToggle }: { voice: VoiceStatus; onToggle: () => 
 }
 
 // 그룹 대화 타이머와 단계별 UI 연결
-export function GroupConversation({ seats, campusName, speakingSeats = [], campusBackdrop, startedAt, setIndex, exitRequested, onAskExit, onStay, onExit, onPairSpace, onCancelDemo }: Props) {
+export function GroupConversation({ seats, campusName, place, pairScene, speakingSeats = [], campusBackdrop, startedAt, setIndex, exitRequested, onAskExit, onStay, onExit, onPairSpace, onCancelDemo }: Props) {
   const [quick] = useState(() => import.meta.env.DEV && new URLSearchParams(window.location.search).get('groupTime') === 'quick')
   const timing = quick ? GROUP_TIMINGS.quick : GROUP_TIMINGS.standard
   const [state, dispatch] = useReducer(
@@ -81,6 +84,10 @@ export function GroupConversation({ seats, campusName, speakingSeats = [], campu
     !finished)
   const ownIndex = seats.findIndex((seat) => seat.own)
   const participantOrder = seats.map((_, index) => index).sort((a, b) => Number(b === ownIndex) - Number(a === ownIndex))
+  function toggleMic() {
+    safetyLog.record(voice.muted ? 'mic_unmuted_demo' : 'mic_muted_demo')
+    setVoice({ ...voice, muted: !voice.muted })
+  }
   const roundEnding = isRoundEnding(timing, state)
   const firstSpeakerSeat = state.firstSpeaker === undefined ? undefined : participantOrder[state.firstSpeaker]
   const question = GROUP_QUESTION_SETS[setIndex % GROUP_QUESTION_SETS.length][state.question]
@@ -97,14 +104,15 @@ export function GroupConversation({ seats, campusName, speakingSeats = [], campu
   }, [exitRequested])
 
   return (
-    <div className={'group-session ui-stack' + (campusPreview ? ' group-session-preview' : '')} data-group-complete={finished || undefined} ref={root}>
+    <div className={'group-session ui-stack' + (campusPreview ? ' group-session-preview' : '') + (finished ? ' group-session-connection' : '')} data-group-complete={finished || undefined} ref={root}>
       {interrupted && <section className="ui-status ui-stack">
         <h3 data-screen-title tabIndex={-1}>가상 상대 연결 끊김</h3>
         <p>현재 단계와 마감 시각을 유지합니다. 복구하면 진행 중인 단계가 표시됩니다.</p>
         <div className="ui-actions"><button type="button" className="ui-button ui-primary" onClick={() => setInterrupted(false)}>가상 연결 복구</button></div>
       </section>}
-      <div className="group-session-content" hidden={interrupted} inert={interrupted}>
-      {finished ? <PrivateConnectionDemo seats={seats} campusBackdrop={campusBackdrop} startedAt={state.time} quick={quick} interrupted={interrupted}
+      <div className="group-session-content" hidden={interrupted} inert={interrupted || (finished && exitRequested)}>
+      {finished ? <PrivateConnectionDemo seats={seats} profiles={DEMO_PROFILES} campusName={campusName} place={place}
+        campusBackdrop={campusBackdrop} pairScene={pairScene} muted={voice.muted} onToggleMic={toggleMic} startedAt={state.time} quick={quick} interrupted={interrupted}
         onExit={onExit} onPairSpace={onPairSpace} /> : <div
         className={'group-stage' + (campusBackdrop ? ' campus-stage' : '')} data-phase={state.phase}
         style={campusBackdrop ? { backgroundImage: 'url(' + campusBackdrop + ')' } : undefined}
@@ -175,18 +183,15 @@ export function GroupConversation({ seats, campusName, speakingSeats = [], campu
       </div>}
       </div>
       <div className="group-session-tools">
-      {!interrupted && <MicControls voice={voice} onToggle={() => {
-        safetyLog.record(voice.muted ? 'mic_unmuted_demo' : 'mic_muted_demo')
-        setVoice({ ...voice, muted: !voice.muted })
-      }} />}
+      {!finished && !interrupted && <MicControls voice={voice} onToggle={toggleMic} />}
       <div className="ui-actions">
-        <button type="button" className="ui-button group-tool-button" aria-expanded={showSupport} onClick={() => setShowSupport(!showSupport)}><img src={reportIcon} width={24} height={24} alt="" />신고·문의</button>
-        <button type="button" className="ui-button" onClick={onAskExit}>{finished ? '만남 나가기' : '그룹 나가기'}</button>
+        {!finished && <><button type="button" className="ui-button group-tool-button" aria-expanded={showSupport} onClick={() => setShowSupport(!showSupport)}><img src={reportIcon} width={24} height={24} alt="" />신고·문의</button>
+        <button type="button" className="ui-button" onClick={onAskExit}>그룹 나가기</button></>}
         {onCancelDemo && !interrupted && <button type="button" className="ui-button" onClick={() => setInterrupted(true)}>가상 연결 끊김</button>}
         {onCancelDemo && interrupted && <button type="button" className="ui-button" onClick={onCancelDemo}>가상 세션 취소</button>}
       </div>
       </div>
-      {showSupport && <SafetyNotice />}
+      {showSupport && !finished && <SafetyNotice />}
       {exitRequested && <section className="ui-card ui-stack group-exit-card" aria-labelledby="group-exit-title">
         <h3 id="group-exit-title" ref={exitHeading} tabIndex={-1}>만남을 종료할까요?</h3>
         <p>현재 로컬 데모를 종료하고 광장으로 복귀합니다.</p>

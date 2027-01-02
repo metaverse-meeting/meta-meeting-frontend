@@ -1,63 +1,132 @@
-import { useEffect, useReducer, useRef, useState } from 'react'
+import { useEffect, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { AVATAR_ART } from '../assets/designAssets'
+import faceMen from '../assets/pair/face-men.png'
+import faceWomen from '../assets/pair/face-women.png'
+import endedArt from '../assets/pair/ended.svg'
+import heartIcon from '../assets/pair/heart.svg'
+import micOff from '../assets/pair/mic-off.svg'
+import micOn from '../assets/pair/mic-on.svg'
+import micOnIcon from '../assets/pair/mic-on-icon.svg'
+import micRing from '../assets/pair/mic-ring.svg'
+import reportArt from '../assets/pair/report-received.svg'
+import talkIcon from '../assets/pair/talk.svg'
+import locationIcon from '../assets/plaza/location.svg'
+import mutedIcon from '../assets/plaza/microphone-muted.svg'
+import reportIcon from '../assets/plaza/report.svg'
+import sidebarLogo from '../assets/plaza/sidebar-logo.svg'
 import { safetyLog } from './safetyEvents'
 import { useScreenFocus } from '../ui/useScreenFocus'
+import type { PairScene } from './pairScenes'
 import {
   advanceConnection, CONNECTION_TIMINGS, normalizeHandle, startConnection,
   type ConnectionAction, type ConnectionConfig, type ConnectionState,
 } from './connectionDemoState'
 import './privateConnection.css'
 
-type Character = { nickname: string; avatar: string }
-type Props = { seats: readonly { type: keyof typeof AVATAR_ART; own: boolean; guest?: Character }[]; campusBackdrop?: string; startedAt: number; quick: boolean; interrupted: boolean; onExit: () => void; onPairSpace: (active: boolean) => void }
+type SeatType = keyof typeof AVATAR_ART
+type Seat = { type: SeatType; own: boolean; guest?: { nickname: string; avatar: string } }
+type Profile = { major: string; age: number; mbti?: string; preference?: string }
+type Props = {
+  seats: readonly Seat[]
+  profiles: readonly Profile[]
+  campusName: string
+  place: string
+  campusBackdrop?: string
+  pairScene?: PairScene
+  startedAt: number
+  quick: boolean
+  interrupted: boolean
+  muted: boolean
+  onToggleMic: () => void
+  onExit: () => void
+  onPairSpace: (active: boolean) => void
+}
 
+const FACE_ART = { women: faceWomen, men: faceMen }
 const SCENARIOS = [
   ['mutual', '상호 선택과 공개 동의'],
   ['unmatched', '연결 미성사'],
   ['decline', '연결 후 연락처 비공개'],
   ['silent', '연결 후 상대 응답 없음'],
 ] as const
+// 호감 선택 화면의 참가자 위치(배경 대비 %)
+const CANDIDATE_SPOTS = [{ x: 22.7, y: 78 }, { x: 73.9, y: 79.5 }]
+const OTHER_SPOTS = [{ x: 39, y: 85.5 }, { x: 55.4, y: 87.5 }]
 
-const TITLES: Record<ConnectionState['phase'], string> = {
-  ballot: '비공개 호감 선택',
-  ballotSent: '결과를 기다리고 있습니다',
-  unmatched: '이번 만남이 끝났습니다',
-  matched: '서로 더 알아가고 싶어 해요',
-  pair: '1:1 공간',
-  decide: '최종 연결 의사',
-  consentSent: '연락처 공개 결과 대기',
-  released: '연락처가 공개됐습니다',
-  private: '연락처는 비공개로 유지됩니다',
-}
-
-function remaining(state: Extract<ConnectionState, { now: number }>) {
-  const total = Math.ceil(Math.max(0, state.deadlineAt - state.now) / 1000)
+function clock(ms: number) {
+  const total = Math.ceil(Math.max(0, ms) / 1000)
   return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0')
 }
 
-// 비공개 선택과 1:1 시연 화면 연결
-export function PrivateConnectionDemo({ seats, campusBackdrop, startedAt, quick, interrupted, onExit, onPairSpace }: Props) {
+// 픽셀 면 팝업과 취소 키 처리
+function Popup({ title, art, overlap, onCancel, children }: {
+  title: ReactNode; art?: ReactNode; overlap?: boolean; onCancel?: () => void; children: ReactNode
+}) {
+  return (
+    <div className="connection-overlay">
+      <div className={'connection-popup' + (overlap ? ' connection-popup-faces' : '')} role="group" aria-labelledby="connection-popup-title"
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || !onCancel || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+          event.preventDefault()
+          event.stopPropagation()
+          onCancel()
+        }}>
+        {art && <div className="connection-popup-art" aria-hidden="true">{art}</div>}
+        <h3 id="connection-popup-title" data-screen-title tabIndex={-1}>{title}</h3>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+// 상대 얼굴과 말풍선 그림
+function FaceArt({ type, icon }: { type: SeatType; icon: string }) {
+  return <>
+    <img src={FACE_ART[type]} alt="" width={120} height={120} />
+    <span className="connection-bubble"><img src={icon} alt="" width={36} height={36} /></span>
+  </>
+}
+
+// 결과를 기다리는 동안의 점 표시
+function Dots() {
+  return <span className="connection-dots" aria-hidden="true"><i /><i /><i /></span>
+}
+
+// 비공개 호감 선택과 1:1 대화 화면 연결
+export function PrivateConnectionDemo({
+  seats, profiles, campusName, place, campusBackdrop, pairScene, startedAt, quick, interrupted, muted, onToggleMic, onExit, onPairSpace,
+}: Props) {
   const root = useRef<HTMLDivElement>(null)
+  // undefined: 고르기 전, null: 선택 안 함, number: 상대 자리
   const [target, setTarget] = useState<number | null>()
-  const [confirming, setConfirming] = useState(false)
   const [scenario, setScenario] = useState<ConnectionConfig['scenario']>('mutual')
+  const [reporting, setReporting] = useState(false)
+  const [step, setStep] = useState<'ask' | 'handle' | 'end'>('ask')
   const [handle, setHandle] = useState('')
   const [consent, setConsent] = useState(false)
-  const candidates = seats.flatMap(({ own, guest }, index) => !own && guest ? [{ id: index, type: seats[index].type, ...guest }] : [])
-  const config = {
-    timing: quick ? CONNECTION_TIMINGS.quick : CONNECTION_TIMINGS.standard,
-    candidates: candidates.map(({ id }) => id),
-    scenario,
-  }
+  const [formError, setFormError] = useState<'handle' | 'consent'>()
+  const mySeat = seats.find((seat) => seat.own)
+  const candidates = seats.flatMap(({ type, own, guest }, id) => !own && guest && type !== mySeat?.type ? [{ id, type, nickname: guest.nickname }] : [])
+  const others = seats.flatMap(({ type, own, guest }, id) => guest && type === mySeat?.type ? [{ id, type, own, nickname: guest.nickname }] : [])
+  const timing = quick ? CONNECTION_TIMINGS.quick : CONNECTION_TIMINGS.standard
+  const config = { timing, candidates: candidates.map(({ id }) => id), scenario }
   const [state, dispatch] = useReducer(
     (previous: ConnectionState, action: ConnectionAction) => advanceConnection(config, previous, action),
     startedAt, (now) => startConnection(now, config),
   )
+  const { phase } = state
   const timed = 'deadlineAt' in state
-  const partner = 'peer' in state ? seats[state.peer]?.guest : undefined
-  const mySeat = seats.find((seat) => seat.own)
-  const theirSeat = 'peer' in state ? seats[state.peer] : undefined
-  useScreenFocus(root, state.phase + (state.phase === 'ballot' && confirming ? ':confirm' : ''))
+  const left = timed ? state.deadlineAt - state.now : 0
+  const partner = candidates.find(({ id }) => id === target)
+  const name = partner?.nickname ?? ''
+  const reportOpen = reporting && (phase === 'pair' || phase === 'decide')
+  const choosing = phase === 'ballot' && target !== undefined
+  const inBallot = phase === 'ballot' || phase === 'ballotSent' || phase === 'unmatched'
+  const waiting = phase === 'ballotSent' || phase === 'matched' || phase === 'consentSent'
+  const scene = pairScene ?? { image: campusBackdrop, partnerX: 43.6, ownX: 57.7, feetY: 76 }
+  const invalidHandle = Boolean(handle && !normalizeHandle(handle))
+  const handleError = invalidHandle ? '영문, 숫자, 마침표, 밑줄만 쓸 수 있어요' : formError === 'handle' ? '인스타그램 ID를 입력해 주세요' : undefined
+  useScreenFocus(root, [phase, choosing, reportOpen, phase === 'decide' && step].join(':'))
 
   useEffect(() => {
     if (!timed) return
@@ -65,102 +134,234 @@ export function PrivateConnectionDemo({ seats, campusBackdrop, startedAt, quick,
     return () => window.clearInterval(interval)
   }, [interrupted, timed])
 
+  // 안내 화면을 잠시 보여준 뒤 1:1 공간으로 이동
   useEffect(() => {
-    if (state.phase === 'ballotSent') safetyLog.record('ballot_submitted_demo')
-    if (state.phase === 'consentSent') safetyLog.record('consent_submitted_demo')
-  }, [state.phase])
+    if (phase !== 'matched' || interrupted) return
+    const timeout = window.setTimeout(() => {
+      onPairSpace(true)
+      dispatch({ type: 'enterPair', now: performance.now() })
+    }, timing.move)
+    return () => window.clearTimeout(timeout)
+  }, [phase, interrupted, timing, onPairSpace])
+
+  useEffect(() => {
+    if (phase === 'ballotSent') safetyLog.record('ballot_submitted_demo')
+    if (phase === 'consentSent') safetyLog.record('consent_submitted_demo')
+  }, [phase])
 
   useEffect(() => () => onPairSpace(false), [onPairSpace])
 
-  function submitBallot() {
-    if (target === undefined || !confirming) return
-    dispatch({ type: 'submitBallot', target, now: performance.now() })
+  // 이동 안내에서 배경과 얼굴이 늦게 뜨지 않도록 미리 불러오기
+  useEffect(() => {
+    for (const src of [pairScene?.image, faceMen, faceWomen]) if (src) new Image().src = src
+  }, [pairScene])
+
+  function clearHandle() {
+    setHandle('')
+    setConsent(false)
+    setFormError(undefined)
   }
 
-  return (
-    <section className="connection-flow ui-stack" ref={root} aria-label="로컬 비공개 연결 시연">
-      <h3 data-screen-title tabIndex={-1}>{confirming && state.phase === 'ballot' ? '선택 제출 확인' : TITLES[state.phase]}</h3>
-      <p className="ui-muted">로컬 연결 데모 · {quick ? '개발용 압축 시간' : '실제 시간 기준'}</p>
-      {timed && <p className="group-timer" role="timer" aria-label="남은 시간">{remaining(state)}</p>}
-      {state.phase === 'ballot' && (confirming ? <>
-        <p>{target === null ? '선택 없음' : candidates.find(({ id }) => id === target)?.nickname}으로 제출합니다. 제출 후에는 변경이 불가합니다.</p>
-        <div className="ui-actions">
-          <button type="button" className="ui-button" onClick={() => setConfirming(false)}>선택으로 돌아가기</button>
-          <button type="button" className="ui-button ui-primary" onClick={submitBallot}>선택 제출</button>
-        </div>
-      </> : <>
-        <p>한 명 또는 선택 없음을 고르세요. 서로 선택한 두 사람에게만 연결 결과를 표시합니다.</p>
-        <label className="connection-scenario">가상 결과 시나리오{' '}
-          <select className="ui-input" value={scenario} onChange={(event) => {
-            const next = SCENARIOS.find(([key]) => key === event.target.value)
-            if (next) setScenario(next[0])
-          }}>
-            {SCENARIOS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
-        </label>
-        <fieldset className="connection-ballot ui-stack">
-          <legend>호감 선택</legend>
-          {candidates.map(({ id, nickname, type }) => <label key={id} className="ui-option ui-choice connection-candidate">
-            <input type="radio" name="private-ballot" checked={target === id} onChange={() => setTarget(id)} />
-            <img className="seat-avatar" src={AVATAR_ART[type]} alt="" width={64} height={80} /><strong>{nickname}</strong>
-          </label>)}
-          <label className="ui-option ui-choice"><input type="radio" name="private-ballot" checked={target === null} onChange={() => setTarget(null)} /> 선택 없음</label>
-        </fieldset>
-        <div className="ui-actions"><button type="button" className="ui-button ui-primary" disabled={target === undefined}
-          onClick={() => setConfirming(true)}>제출 확인</button></div>
-      </>)}
-      {state.phase === 'ballotSent' && <p className="ui-status" role="status">비공개 선택을 제출했습니다.</p>}
-      {state.phase === 'matched' && <div className="ui-stack">
-        <p>{partner?.nickname} 님과 상호 선택이 확인됐습니다.</p>
-        <div className="ui-actions"><button type="button" className="ui-button ui-primary"
-          onClick={() => {
-            onPairSpace(true)
-            dispatch({ type: 'enterPair', now: performance.now() })
-          }}>1:1 공간 이동</button></div>
-      </div>}
-      {state.phase === 'pair' && <>
-        <div className={'pair-room ui-card' + (campusBackdrop ? ' campus-stage' : '')} aria-label="시연 1:1 공간"
-          style={campusBackdrop ? { backgroundImage: 'url(' + campusBackdrop + ')' } : undefined}>
-          {[mySeat, theirSeat].map((seat) => seat?.guest && <p className="ui-card" key={seat.own ? 'self' : 'partner'}>
-            <img className="seat-avatar" src={AVATAR_ART[seat.type]} alt="" width={128} height={160} />
-            <span className={seat.own ? 'group-name group-name-own' : 'group-name'}>{seat.guest.nickname}</span>
-          </p>)}
-        </div>
-        <p role="status">음성 미연결 · {quick ? '12초 압축 타이머' : '5분 대화 타이머'} 시연</p>
-      </>}
-      {state.phase === 'decide' && <form className="ui-stack" onKeyDown={(event) => {
+  const popup = reportOpen ? (
+    <Popup title={`${name}님을 신고할까요?`} onCancel={() => setReporting(false)}>
+      <p>신고하면 1:1 대화가 바로 끝나요.<br />연락처는 서로에게 공개되지 않아요.</p>
+      <div className="connection-buttons">
+        <button type="button" className="connection-button" onClick={() => setReporting(false)}>취소</button>
+        <button type="button" className="connection-button connection-button-strong" onClick={() => {
+          clearHandle()
+          dispatch({ type: 'report', now: performance.now() })
+        }}>신고하고 대화 끝내기</button>
+      </div>
+    </Popup>
+  ) : choosing ? (
+    <Popup overlap={Boolean(partner)} art={partner && <FaceArt type={partner.type} icon={heartIcon} />}
+      title={partner ? `${name}님을 선택할까요?` : '이번에는 선택하지 않을까요?'} onCancel={() => setTarget(undefined)}>
+      <p>제출하면 바꿀 수 없어요.</p>
+      <div className="connection-buttons">
+        <button type="button" className="connection-button" onClick={() => setTarget(undefined)}>다시 고르기</button>
+        <button type="button" className={'connection-button ' + (partner ? 'connection-button-accent' : 'connection-button-strong')}
+          onClick={() => dispatch({ type: 'submitBallot', target, now: performance.now() })}>{partner ? '선택하기' : '선택하지 않기'}</button>
+      </div>
+    </Popup>
+  ) : phase === 'unmatched' ? (
+    <Popup title="아쉽게도 이번 만남은 끝났어요" art={<img src={endedArt} alt="" width={76} height={56} />}>
+      <p>{state.reason === 'timeout' && <>선택 시간이 끝났어요.<br /></>}광장에서 새로운 만남을 이어갈 수 있어요.</p>
+      <div className="connection-buttons"><button type="button" className="connection-button connection-button-strong" onClick={onExit}>광장으로 돌아가기</button></div>
+    </Popup>
+  ) : phase === 'decide' && partner && step === 'ask' ? (
+    <Popup overlap art={<FaceArt type={partner.type} icon={talkIcon} />} title={<>{name}님과 앞으로도<br />더 알아가고 싶나요?</>}>
+      <p>서로 원할 때만 인스타그램이 공개돼요.<br />남은 시간 {clock(left)}</p>
+      <div className="connection-buttons">
+        <button type="button" className="connection-button" onClick={() => setStep('end')}>여기까지 할게요</button>
+        <button type="button" className="connection-button connection-button-accent" onClick={() => setStep('handle')}>알아가고 싶어요</button>
+      </div>
+    </Popup>
+  ) : phase === 'decide' && step === 'end' ? (
+    <Popup title="여기까지 할까요?" onCancel={() => setStep('ask')}>
+      <p>제출하면 바꿀 수 없어요.<br />상대에게는 결과만 안내돼요.<br />남은 시간 {clock(left)}</p>
+      <div className="connection-buttons">
+        <button type="button" className="connection-button" onClick={() => setStep('ask')}>돌아가기</button>
+        <button type="button" className="connection-button connection-button-strong" onClick={() => {
+          clearHandle()
+          dispatch({ type: 'keepPrivate', now: performance.now() })
+        }}>확정하기</button>
+      </div>
+    </Popup>
+  ) : phase === 'decide' ? (
+    <Popup title={<>내 인스타그램 ID를<br />입력해 주세요</>} onCancel={() => setStep('ask')}>
+      <form className="connection-form" noValidate onKeyDown={(event) => {
         if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) event.preventDefault()
       }} onSubmit={(event) => {
         event.preventDefault()
-        if (!consent || !normalizeHandle(handle)) return
+        if (!normalizeHandle(handle)) return setFormError('handle')
+        if (!consent) return setFormError('consent')
         dispatch({ type: 'allowShare', handle, confirmed: consent, now: performance.now() })
-        setHandle('')
-        setConsent(false)
+        clearHandle()
       }}>
-        <p>두 사람이 동의하면 연락처를 서로에게만 표시합니다.</p>
-        <label className="connection-handle">시연용 인스타그램 ID
-          <input className="ui-input" type="text" inputMode="text" autoComplete="off" autoCapitalize="none" maxLength={31}
-            value={handle} aria-invalid={Boolean(handle && !normalizeHandle(handle))}
-            aria-describedby={handle && !normalizeHandle(handle) ? 'connection-handle-error' : undefined}
-            onChange={(event) => setHandle(event.target.value)} />
-        </label>
-        {handle && !normalizeHandle(handle) && <p id="connection-handle-error" className="ui-status ui-error">영문·숫자·마침표·밑줄을 1~30자 입력해 주세요.</p>}
-        <label className="ui-option"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> 상호 동의 시 내 시연용 ID 공개에 동의합니다.</label>
-        <div className="ui-actions">
-          <button type="button" className="ui-button" onClick={() => {
-            setHandle('')
-            setConsent(false)
-            dispatch({ type: 'keepPrivate', now: performance.now() })
-          }}>비공개 유지</button>
-          <button type="submit" className="ui-button ui-primary" disabled={!consent || !normalizeHandle(handle)}>공개 동의 제출</button>
+        <label htmlFor="connection-handle">인스타그램 ID <small>시연용</small></label>
+        <div className="connection-field" data-invalid={Boolean(handleError) || undefined}>
+          <input id="connection-handle" type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={31}
+            placeholder="@ 없이 입력" value={handle} aria-invalid={Boolean(handleError)} aria-describedby={handleError && 'connection-handle-error'}
+            onChange={(event) => {
+              setHandle(event.target.value)
+              setFormError(undefined)
+            }} />
+          <span role="timer" aria-label="남은 시간">{clock(left)}</span>
         </div>
-      </form>}
-      {state.phase === 'consentSent' && <p role="status">동의를 제출했습니다. 공개 결과를 기다리고 있습니다.</p>}
-      {state.phase === 'released' && <p className="ui-status ui-success">상호 동의 · 상대의 시연용 ID <strong>@{state.contact}</strong></p>}
-      {state.phase === 'unmatched' && <p>{state.reason === 'timeout' ? '선택 시간이 끝났습니다.' : '이번에는 상호 연결이 없었습니다.'}</p>}
-      {state.phase === 'private' && <p>{state.reason === 'timeout' ? '연결 의사 확인 시간이 끝났습니다.' : '공개 조건이 충족되지 않았습니다.'}</p>}
-      {(state.phase === 'unmatched' || state.phase === 'private' || state.phase === 'released') &&
-        <div className="ui-actions"><button type="button" className="ui-button ui-primary" onClick={onExit}>광장 복귀</button></div>}
+        {handleError && <p id="connection-handle-error" className="connection-error" role="alert">{handleError}</p>}
+        <label className="connection-consent">
+          <input type="checkbox" checked={consent} onChange={(event) => {
+            setConsent(event.target.checked)
+            setFormError(undefined)
+          }} />
+          <span>둘 다 동의한 경우에만 {name}님에게 공개되고, 상대가 확인한 뒤에는 되돌릴 수 없다는 점을 확인했어요.</span>
+        </label>
+        {formError === 'consent' && <p className="connection-error" role="alert">제출하려면 ID 공개에 동의해 주세요</p>}
+        <div className="connection-buttons">
+          <button type="button" className="connection-button connection-button-back" onClick={() => setStep('ask')}>이전</button>
+          <button type="submit" className="connection-button connection-button-accent">제출하기</button>
+        </div>
+      </form>
+    </Popup>
+  ) : phase === 'released' && partner && mySeat ? (
+    <Popup overlap title="인스타 공유가 완료되었어요!" art={<>
+      <img src={FACE_ART[partner.type]} alt="" width={120} height={120} />
+      <img className="connection-heart" src={heartIcon} alt="" width={36} height={36} />
+      <img src={FACE_ART[mySeat.type]} alt="" width={120} height={120} />
+    </>}>
+      <strong className="connection-contact">@{state.contact}</strong>
+      <p>시연용 ID예요. 화면을 나가면 사라져요.</p>
+      <div className="connection-buttons"><button type="button" className="connection-button connection-button-strong" onClick={onExit}>광장으로</button></div>
+    </Popup>
+  ) : phase === 'private' && state.reason === 'reported' ? (
+    <Popup title="1:1 대화를 마쳤어요" art={<img src={reportArt} alt="" width={48} height={56} />}>
+      <p>연락처는 공개되지 않았어요.<br />시연 화면이라 신고는 실제로 접수되지 않았어요.</p>
+      <div className="connection-buttons"><button type="button" className="connection-button connection-button-strong" onClick={onExit}>광장으로 돌아가기</button></div>
+    </Popup>
+  ) : phase === 'private' ? (
+    <Popup title="아쉽게도 이번 만남은 끝났어요" art={<img src={endedArt} alt="" width={76} height={56} />}>
+      <p>오늘 함께한 시간은 즐거우셨나요?<br />서로의 연락처는 공개되지 않았어요.</p>
+      <div className="connection-buttons"><button type="button" className="connection-button connection-button-strong" onClick={onExit}>광장으로 돌아가기</button></div>
+    </Popup>
+  ) : undefined
+  const covered = Boolean(popup) || waiting
+
+  return (
+    <section className="connection-flow" ref={root} aria-label="로컬 비공개 연결 시연">
+      <div className={'connection-scene' + (waiting ? ' connection-scene-blurred' : '')} inert={covered}>
+        {inBallot ? <div className="connection-ballot">
+          <div className="connection-stage">
+            {campusBackdrop && <img className="connection-stage-art" src={campusBackdrop} alt="" />}
+            <div className="connection-ballot-shade" />
+            {[...candidates.map((seat, index) => ({ ...seat, own: false, dim: false, ...CANDIDATE_SPOTS[index] })),
+              ...others.map((seat, index) => ({ ...seat, dim: true, ...OTHER_SPOTS[index] }))].map(({ id, type, nickname, own, dim, x, y }) => (
+              <div key={id} className="connection-walker" data-dim={dim || undefined} aria-hidden="true"
+                style={{ left: x + '%', top: y + '%' }}>
+                <img src={AVATAR_ART[type]} alt="" width={64} height={80} />
+                <span className={own ? 'connection-tag-own' : undefined}>{nickname}{own && ' (나)'}</span>
+              </div>
+            ))}
+          </div>
+          <div className="connection-ballot-content">
+            <header>
+              <h3 data-screen-title={covered ? undefined : true} tabIndex={-1}>더 알아가고 싶은 한 명을 골라 주세요</h3>
+              <p>서로 고른 경우에만 알려드려요 · <span role="timer" aria-label="남은 시간">{clock(phase === 'ballot' ? left : 0)}</span></p>
+            </header>
+            <ul className="connection-candidates">
+              {candidates.map(({ id, type, nickname }) => {
+                const profile = profiles[id]
+                return <li key={id}><button type="button" aria-label={nickname + '님 선택'} aria-describedby={'connection-intro-' + id} onClick={() => setTarget(id)}>
+                  <span className="connection-candidate-face"><img src={AVATAR_ART[type]} alt="" width={80} height={100} /><strong>{nickname}</strong></span>
+                  <span id={'connection-intro-' + id} className="connection-candidate-intro">
+                    {profile && <span>{campusName} · {profile.major}<br />{profile.age}세{profile.mbti && ' · ' + profile.mbti}</span>}
+                    {profile?.preference && <q>{profile.preference}이 좋아요!</q>}
+                  </span>
+                </button></li>
+              })}
+            </ul>
+            <button type="button" className="connection-skip" onClick={() => setTarget(null)}>이번에는 선택하지 않을래요</button>
+          </div>
+          <label className="connection-demo-tools">로컬 데모{quick && ' · 압축 시간'}{' '}
+            <select aria-label="가상 결과 시나리오" value={scenario} onChange={(event) => {
+              const next = SCENARIOS.find(([key]) => key === event.target.value)
+              if (next) setScenario(next[0])
+            }}>
+              {SCENARIOS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </label>
+        </div> : <div className="connection-pair">
+          <div className="connection-stage" style={{ '--focus': (scene.partnerX + scene.ownX) / 200 } as CSSProperties}>
+            {scene.image && <img className={'connection-stage-art' + (pairScene ? ' connection-stage-zoom' : '')} src={scene.image} alt="" />}
+            {partner && mySeat?.guest && [
+              { type: partner.type, nickname: name, own: false, x: scene.partnerX },
+              { type: mySeat.type, nickname: mySeat.guest.nickname, own: true, x: scene.ownX },
+            ].map(({ type, nickname, own, x }) => <div key={own ? 'own' : 'partner'} className="connection-person" style={{ left: x + '%', top: scene.feetY + '%' }}>
+              <span className={'connection-tag' + (own ? ' connection-tag-own' : '')}><i className="connection-sound" aria-hidden="true" />{nickname}{own && '(나)'}</span>
+              <img src={AVATAR_ART[type]} alt="" />
+            </div>)}
+          </div>
+          <nav className="connection-sidebar" aria-label="1:1 대화 메뉴">
+            <img src={sidebarLogo} alt="썸플" width={54} height={27} />
+            <button type="button" onClick={() => {
+              safetyLog.record('report_opened')
+              setReporting(true)
+            }}><img src={reportIcon} alt="" width={24} height={24} />신고하기</button>
+          </nav>
+          <div className="connection-status">
+            <div className="connection-place">
+              <p><img src={locationIcon} alt="" width={20} height={20} />{campusName}</p>
+              <div><h3 data-screen-title={covered ? undefined : true} tabIndex={-1}>{place}</h3><span>1:1 대화 중</span></div>
+            </div>
+            <span className="connection-clock" role="timer" aria-label="남은 대화 시간">{clock(phase === 'pair' ? left : 0)}</span>
+          </div>
+          <div className="connection-notice" role="status">
+            {phase === 'pair' && left <= timing.notice && <p>{timing.notice / 1000}초 뒤 대화가 끝나요</p>}
+          </div>
+          <div className="connection-mic">
+            <button type="button" aria-pressed={!muted} aria-label="내 마이크" onClick={onToggleMic}>
+              {muted ? <img src={micOff} alt="" width={96} height={96} /> : <>
+                <img src={micRing} alt="" width={96} height={96} /><img src={micOn} alt="" width={88} height={88} /></>}
+              <span><img src={muted ? mutedIcon : micOnIcon} alt="" width={muted ? 24 : 36} height={muted ? 24 : 36} />{muted ? '꺼짐' : '켜짐'}</span>
+            </button>
+            <p data-on={!muted || undefined}>{muted ? '마이크가 꺼져 있어요' : '마이크가 켜져 있어요'}</p>
+          </div>
+          <p className="connection-demo-tools">로컬 데모{quick && ' · 압축 시간'} · 음성 미연결</p>
+        </div>}
+      </div>
+      {waiting && <div className="connection-overlay connection-waiting">
+        {phase === 'matched' && partner && mySeat ? <>
+          <div className="connection-moving" aria-hidden="true">
+            <img src={FACE_ART[partner.type]} alt="" width={120} height={120} /><Dots /><img src={FACE_ART[mySeat.type]} alt="" width={120} height={120} />
+          </div>
+          <h3 data-screen-title tabIndex={-1}>둘만의 공간으로 이동하고 있어요</h3>
+          <p>잠시만 기다려 주세요.<br />{name}님과의 1:1 대화를 준비하고 있어요.</p>
+        </> : <>
+          <Dots />
+          <h3 data-screen-title tabIndex={-1}>상대의 선택을 기다리고 있어요</h3>
+          <p>{phase === 'consentSent' ? <>남은 시간 {clock(left)}<br />둘 다 원할 때만 연락처가 공개돼요.</> : '서로 고른 경우에만 알려드려요.'}</p>
+        </>}
+      </div>}
+      {popup}
     </section>
   )
 }
