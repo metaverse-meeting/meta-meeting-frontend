@@ -79,6 +79,21 @@ function Popup({ title, art, overlap, onCancel, children }: {
   )
 }
 
+// 팝업 그림 중앙 기준 색종이 위치와 색
+type Confetti = readonly (readonly [x: number, y: number, color: string])[]
+const CHOICE_CONFETTI: Confetti = [
+  [-98, 28, '#ffcc57'], [-130, 68, '#76daa2'], [-86, 96, '#6fb7ff'], [-154, 44, '#ffcbdb'], [106, 100, '#ffc94d'], [158, 12, '#98cbff'],
+]
+const MATCH_CONFETTI: Confetti = [
+  [-174, 44, '#ffcbdb'], [-162, 12, '#ffcc57'], [-178, 88, '#76daa2'], [-18, -8, '#6fb7ff'],
+  [14, 68, '#ffc94d'], [158, 24, '#98cbff'], [170, 76, '#ffcbdb'], [148, -4, '#76daa2'],
+]
+
+// 얼굴 주변 색종이
+function ConfettiArt({ pieces }: { pieces: Confetti }) {
+  return pieces.map(([x, y, color]) => <i key={x} className="connection-confetti" style={{ left: `calc(50% + ${x}px)`, top: y, background: color }} />)
+}
+
 // 상대 얼굴과 말풍선 그림
 function FaceArt({ type, icon }: { type: SeatType; icon: string }) {
   return <>
@@ -174,7 +189,7 @@ export function PrivateConnectionDemo({
       </div>
     </Popup>
   ) : choosing ? (
-    <Popup overlap={Boolean(partner)} art={partner && <FaceArt type={partner.type} icon={heartIcon} />}
+    <Popup overlap={Boolean(partner)} art={partner && <><ConfettiArt pieces={CHOICE_CONFETTI} /><FaceArt type={partner.type} icon={heartIcon} /></>}
       title={partner ? `${name}님을 선택할까요?` : '이번에는 선택하지 않을까요?'} onCancel={() => setTarget(undefined)}>
       <p>제출하면 바꿀 수 없어요.</p>
       <div className="connection-buttons">
@@ -245,8 +260,9 @@ export function PrivateConnectionDemo({
     </Popup>
   ) : phase === 'released' && partner && mySeat ? (
     <Popup overlap title="인스타 공유가 완료되었어요!" art={<>
+      <ConfettiArt pieces={MATCH_CONFETTI} />
       <img src={FACE_ART[partner.type]} alt="" width={120} height={120} />
-      <img className="connection-heart" src={heartIcon} alt="" width={36} height={36} />
+      <img className="connection-heart" src={heartIcon} alt="" width={48} height={48} />
       <img src={FACE_ART[mySeat.type]} alt="" width={120} height={120} />
     </>}>
       <strong className="connection-contact">@{state.contact}</strong>

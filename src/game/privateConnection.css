@@ -243,12 +243,13 @@
 .connection-flow .connection-popup h3 { font-size: 22px; font-weight: 700; }
 .connection-popup > p { color: #6b6b6b; }
 .connection-popup-art { display: grid; justify-items: center; margin-bottom: 8px; }
-.connection-popup-faces { padding-top: 88px; margin-block: auto; top: 32px; }
+.connection-popup-faces { padding-top: 88px; margin-block: auto; }
 .connection-popup-faces .connection-popup-art { position: absolute; inset: -64px 0 auto; display: flex; justify-content: center; margin: 0; }
 .connection-bubble { position: absolute; top: 22px; left: calc(50% + 80px); display: grid; place-items: center; width: 68px; height: 56px; }
 .connection-bubble::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #dff6ea; clip-path: var(--map-pixel-sm); }
 .connection-bubble::after { content: ''; position: absolute; left: -8px; bottom: 16px; width: 8px; height: 8px; background: #dff6ea; }
-.connection-heart { margin-top: 12px; }
+.connection-heart { margin: 8px 2px 0; }
+.connection-confetti { position: absolute; width: 8px; height: 8px; }
 .connection-contact { margin-top: 4px; padding: 13px; background: var(--map-flat); clip-path: var(--map-pixel-sm); overflow-wrap: anywhere; }
 .connection-buttons { display: flex; gap: 10px; margin-top: 24px; }
 .connection-flow .connection-button {
@@ -325,7 +326,7 @@
   .connection-mic button > span { font-size: 12px; }
   .connection-mic button > span img { width: 24px; height: 24px; }
   .connection-popup { padding-block: 20px; }
-  .connection-popup-faces { padding-top: 64px; }
+  .connection-popup-faces { top: 32px; padding-top: 64px; }
   .connection-buttons { margin-top: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .connection-dots i { animation: none; } }
