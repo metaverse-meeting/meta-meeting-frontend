@@ -4,6 +4,7 @@ import guidePair from '../assets/campus-ui/guide-pair.png'
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { CAMPUS_ART } from '../assets/designAssets'
 import { GroupConversation } from '../game/GroupConversation'
+import { PAIR_SCENES } from '../game/pairScenes'
 import { GroupLobby } from '../game/GroupLobby'
 import { AVAILABILITY_LABEL, INITIAL_LOBBY, getGroupParticipation, readLobby, updateLobby } from '../game/groupLobbyDemo'
 import { SafetyNotice } from '../ui/SafetyNotice'
@@ -474,7 +475,8 @@ function MetaversePage({ session, demoProfile }: { session?: MetaverseSession; d
           {dialog.kind === 'support' && <SafetyNotice />}
           {dialog.kind === 'exit' && <p>이벤트 종료 연동은 준비 중입니다.</p>}
           {dialog.kind === 'connections' && <p>내 연결 조회는 준비 중입니다.</p>}
-          {groupInProgress && campusLobby && lobby.session && <GroupConversation profile={profile} seats={campusLobby.seats} campusName={space === 'plaza' ? '' : CAMPUSES_BY_KEY[space].name} campusBackdrop={space === 'plaza' ? undefined : CAMPUS_ART[space]}
+          {groupInProgress && campusLobby && lobby.session && <GroupConversation profile={profile} seats={campusLobby.seats} campusName={space === 'plaza' ? '' : CAMPUSES_BY_KEY[space].name}
+            place={space === 'plaza' ? '' : CAMPUSES_BY_KEY[space].place} pairScene={space === 'plaza' ? undefined : PAIR_SCENES[space]} campusBackdrop={space === 'plaza' ? undefined : CAMPUS_ART[space]}
             startedAt={lobby.session.startsAt} setIndex={INITIAL_LOBBY.remaining - lobby.remaining - 1}
             exitRequested={groupExitRequested} onAskExit={() => setGroupExitRequested(true)} onStay={() => setGroupExitRequested(false)}
             onExit={() => dialogElement.current?.close()} onPairSpace={showPairSpace}

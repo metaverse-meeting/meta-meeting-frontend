@@ -81,7 +81,7 @@ export default function VerifyPage() {
 
   if (!mail) return (
     <OnboardingScene demoHint={LOCAL_DEMO && '실제 메일은 발송되지 않아요. .ac.kr로 끝나는 임의의 주소를 쓰세요'}>
-      <StepCard step={2} screen="email" title="학교 이메일을 입력할게요" description="이메일은 인증에만 쓰고 다른 참가자에게 보이지 않아요"
+      <StepCard step={2} screen="email" title="학교 인증을 진행할게요" description="이메일은 인증에만 쓰고 다른 참가자에게 보이지 않아요"
         onSubmit={submitEmail} actions={<>
           <button type="button" className="ui-button onboarding-back" onClick={() => navigate('/entry')}>이전</button>
           <button type="submit" className="ui-button ui-primary" disabled={pending}>{pending ? '보내는 중' : '인증번호 받기'}</button>
