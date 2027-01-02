@@ -1,3 +1,4 @@
+import sendIcon from '../assets/plaza/send.svg'
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch } from 'react'
 import { CHAT_MAX_LENGTH, readChatText } from '../metaverse/prototypeProtocol'
 import { updateWhisper, type WhisperPeer, type WhisperState } from './whisperDemo'
@@ -47,7 +48,7 @@ function WhisperForm({ onSend, onFocusChange, onReturnToGame }: {
         onReturnToGame()
       }
     }} onKeyUp={(event) => event.stopPropagation()}>
-      <input aria-label="귓속말 메시지" className="ui-input" maxLength={CHAT_MAX_LENGTH} value={draft}
+      <input placeholder="귓속말 메시지" aria-label="귓속말 메시지" className="ui-input" maxLength={CHAT_MAX_LENGTH} value={draft}
         onChange={(event) => setDraft(event.target.value)}
         onCompositionStart={() => { composing.current = true }}
         onCompositionEnd={() => { composing.current = false }}
@@ -59,7 +60,7 @@ function WhisperForm({ onSend, onFocusChange, onReturnToGame }: {
             event.currentTarget.form?.requestSubmit()
           }
         }} />
-      <button className="ui-button ui-primary" type="submit" disabled={!readChatText({ text: draft })}>전송</button>
+      <button className="ui-button ui-primary" type="submit" disabled={!readChatText({ text: draft })} aria-label="전송"><img src={sendIcon} width={24} height={24} alt="" /></button>
     </form>
   )
 }
@@ -69,6 +70,14 @@ export function WhisperPanel({ peer, nearby, checkNearby, state, dispatch, onClo
   const session = state.session
   const messages = session?.phase === 'active' ? session.messages : undefined
   const log = useRef<HTMLDivElement>(null)
+  const deadline = session?.phase === 'pending' ? session.deadline : undefined
+  const [now, setNow] = useState(() => performance.now())
+  useEffect(() => {
+    if (deadline === undefined) return
+    const timer = window.setInterval(() => setNow(performance.now()), 200)
+    return () => window.clearInterval(timer)
+  }, [deadline])
+  const seconds = deadline === undefined ? 0 : Math.max(0, Math.min(20, Math.ceil((deadline - now) / 1000)))
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
   }, [messages])
@@ -76,8 +85,15 @@ export function WhisperPanel({ peer, nearby, checkNearby, state, dispatch, onClo
 
   return (
     <section className="whisper-panel map-panel ui-stack" data-phase={session?.phase ?? 'preview'} aria-label="귓속말 시연">
-      <header><strong>{peer.nickname} · {messages ? '1:1 귓속말 시연' : '귓속말 시연'}</strong>
-        <button className="ui-button" type="button" onClick={onClose}>닫기</button></header>
+      <header>
+        <strong>{session?.phase === 'active' ? peer.nickname + '님과 귓속말 중'
+          : session?.phase === 'pending' ? peer.nickname + (session.direction === 'incoming' ? '님이 대화하고 싶어 해요' : '님의 답을 기다리고 있어요')
+            : peer.nickname + ' · 귓속말 시연'}</strong>
+        {session?.phase !== 'pending' && <div className="ui-actions">
+          {session?.phase === 'active' && <button className="ui-button" type="button" onClick={onReport}>신고</button>}
+          <button className="ui-button" type="button" onClick={onClose}>{session?.phase === 'active' ? '나가기' : '닫기'}</button>
+        </div>}
+      </header>
       <p>이 탭의 모의 대화입니다. 상대 브라우저로 전송되지 않습니다.</p>
       {state.notice && <p className="ui-status" role="status">{state.notice}</p>}
       {!session && <div className="ui-actions">
@@ -88,7 +104,7 @@ export function WhisperPanel({ peer, nearby, checkNearby, state, dispatch, onClo
         {!nearby && <span>가까이 이동하면 요청할 수 있습니다.</span>}
       </div>}
       {session?.phase === 'pending' && <>
-        <p role="status">{session.direction === 'incoming' ? '가상 요청을 받았습니다.' : '가상 응답을 기다립니다.'} 요청은 20초 동안 유효합니다.</p>
+        <p>{seconds}초 안에 {session.direction === 'incoming' ? '응답해 주세요.' : '응답이 없으면 요청이 취소됩니다.'}</p>
         <div className="ui-actions">
           <button className="ui-button ui-primary" type="button" onClick={() => respond('accept')}>
             {session.direction === 'incoming' ? '수락' : '가상 수락'}
@@ -112,7 +128,7 @@ export function WhisperPanel({ peer, nearby, checkNearby, state, dispatch, onClo
           <button className="ui-button" type="button" onClick={() => dispatch({ type: 'end', notice: '가상 상대가 대화를 종료했습니다.' })}>상대 종료 시연</button>
         </div>
       </>}
-      <div className="ui-actions"><button className="ui-button" type="button" onClick={onReport}>신고</button></div>
+
     </section>
   )
 }

@@ -12,6 +12,10 @@ import { ChatPanel } from '../chat/ChatPanel'
 import { WhisperPanel } from '../chat/WhisperPanel'
 import './metaverse.css'
 import '../ui/plaza.css'
+import sidebarLogo from '../assets/plaza/sidebar-logo.svg'
+import exitIcon from '../assets/plaza/exit.svg'
+import chatIcon from '../assets/plaza/chat.svg'
+import closeIcon from '../assets/plaza/reply-close.svg'
 import placesIcon from '../assets/plaza/places.svg'
 import locationIcon from '../assets/plaza/location.svg'
 import quotaHeart from '../assets/plaza/quota-heart.svg'
@@ -32,7 +36,7 @@ const STATUS_LABEL = {
   disconnected: '연결 끊김',
 }
 
-type AppDialog = Exclude<Interaction, { kind: 'portal' }> | { kind: 'places' | 'report' | 'support'; name: string }
+type AppDialog = Exclude<Interaction, { kind: 'portal' }> | { kind: 'report' | 'support' | 'exit' | 'connections'; name: string }
 
 // 메타버스 화면과 공간별 UI 연결
 function MetaversePage({ session }: { session?: MetaverseSession }) {
@@ -52,6 +56,8 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
   const [plazaArtUnavailable, setPlazaArtUnavailable] = useState(false)
   const [position, setPosition] = useState<Position | null>(null)
   const [connection, setConnection] = useState<ConnectionInfo>({ status: 'connecting', count: 0 })
+  const [panel, setPanel] = useState<'chat' | 'places'>()
+  const [unread, setUnread] = useState(0)
   const [chat, setChat] = useState<ChatEntry[]>([])
   const [credentials, setCredentials] = useState<{ token: string }>()
   const groupCancelled = useRef(false)
@@ -91,6 +97,8 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
   // 포털과 그룹 복귀의 공통 공간 전환
   const enterSpace = useCallback((destination: SpaceKey) => {
     activeSpace.current = destination
+    setPanel(undefined)
+    setUnread(0)
     setSelectedPeer(undefined)
     dispatchWhisper({ type: 'end', notice: '' })
     if (destination === 'plaza') multiplayer.current?.reconnect()
@@ -108,6 +116,13 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
     }, 150)
     return () => window.clearInterval(interval)
   }, [tickingLobby])
+
+  // 사이드바 패널 전환과 입력 포커스 복원
+  function togglePanel(next: 'chat' | 'places') {
+    setChatFocus(false)
+    setPanel(panel === next ? undefined : next)
+    if (panel === next) focusGame()
+  }
 
   // 모달 표시 및 Phaser 입력 잠금
   const openDialog = useCallback((next: AppDialog) => {
@@ -255,7 +270,28 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
         aria-label={SPACES[space].name + ' 게임. 방향키 또는 WASD로 이동.'}
         onPointerDown={focusGame}
       />
-      <div className="hud-top">
+      <nav className="plaza-sidebar" aria-label="메타버스 메뉴">
+        <img className="plaza-sidebar-logo" src={sidebarLogo} alt="썸플" />
+        <div className="plaza-sidebar-main">
+          {space === 'plaza' && <button type="button" aria-expanded={panel === 'chat'} aria-controls="plaza-chat"
+            onClick={() => togglePanel('chat')}>
+            <img src={chatIcon} width={24} height={24} alt="" />전체 채팅
+            {unread > 0 && <span className="plaza-unread" aria-label={`미확인 답글 ${unread}건`} role="status">{unread > 99 ? '99+' : unread}</span>}
+          </button>}
+          {!useStomp && <button type="button" aria-expanded={panel === 'places'} aria-controls="plaza-places"
+            onClick={() => togglePanel('places')}><img src={placesIcon} width={24} height={24} alt="" />대화 현황</button>}
+        </div>
+        <div className="plaza-sidebar-end">
+          <button type="button" onClick={() => openDialog({ kind: 'connections', name: '내 연결' })}>
+            <img src={quotaHeart} width={24} height={24} alt="" />내 연결
+          </button>
+          <button type="button" onClick={() => openSupport('support')}>신고·문의</button>
+          <button type="button" onClick={() => openDialog({ kind: 'exit', name: '광장 종료' })}>
+            <img src={exitIcon} width={24} height={24} alt="" />종료
+          </button>
+        </div>
+      </nav>
+      <div className="hud-top plaza-sidebar-hud">
         <div className="plaza-hud-left">
           <header className="plaza-info map-panel">
             <h1><img src={locationIcon} width={28} height={28} alt="" />{SPACES[space].name}</h1>
@@ -278,7 +314,11 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
             {showCoordinates && position && <p>좌표 X {position.x}, Y {position.y}</p>}
           </header>
           {space === 'plaza' && <ChatPanel
-            covered={whisper.session?.phase === 'active'}
+            expanded={panel === 'chat'}
+            covered={Boolean(dialog || whisperPeer)}
+            onOpen={() => setPanel('chat')}
+            onClose={() => togglePanel('chat')}
+            onUnreadChange={setUnread}
             connected={connection.status === 'connected'}
             entries={chat}
             demoReplies={!useStomp}
@@ -288,10 +328,6 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
             onFocusChange={setChatFocus}
           />}
         </div>
-        {!useStomp && <div className="place-menu map-panel">
-          <button type="button" onClick={() => openDialog({ kind: 'places', name: '대학별 장소 현황' })}><img src={placesIcon} width={24} height={24} alt="" />학교별 그룹 현황</button>
-          <button type="button" onClick={() => openSupport('support')}>신고·문의</button>
-        </div>}
         {LOCAL_DEMO && useStomp && !session && (
           <form className="stomp-auth" onSubmit={(event) => {
             event.preventDefault()
@@ -305,10 +341,33 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
           }}>
             <label>테스트 Access Token <input name="accessToken" type="password" autoComplete="off" required /></label>
             <button type="submit">연결</button>
-            <button type="button" onClick={() => openSupport('support')}>신고·문의</button>
           </form>
         )}
       </div>
+      {!useStomp && <section id="plaza-places" className="plaza-places-panel map-panel" hidden={panel !== 'places' || Boolean(whisperPeer)}
+        aria-labelledby="plaza-places-title" onKeyDown={(event) => {
+          if (event.key === 'Escape' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) togglePanel('places')
+        }}>
+        <header className="chat-heading"><h2 id="plaza-places-title">대화 현황</h2>
+          <button className="ui-button plaza-panel-close" type="button" aria-label="대화 현황 닫기" onClick={() => togglePanel('places')}>
+            <img src={closeIcon} width={20} height={20} alt="" />
+          </button>
+        </header>
+        <p className="ui-muted">학교별 모집 현황 · 데모</p>
+        <ul className="place-list ui-stack">
+          {CAMPUSES.map(({ key, name, place }) => {
+            const campus = readLobby(lobby, key)
+            const women = campus.seats.filter((seat) => seat.type === 'women' && seat.guest).length
+            const men = campus.seats.filter((seat) => seat.type === 'men' && seat.guest).length
+            return <li className="ui-card place-row" key={key}>
+              <strong>{name}</strong>
+              <span className="place-row-status">{campus.status === 'open' ? `여 ${women}/2 · 남 ${men}/2` : AVAILABILITY_LABEL[campus.status]}</span>
+              <div className="ui-muted">{place} · {campus.canJoin ? '포털에서 입장' :
+                campus.status === 'open' && lobby.remaining === 0 ? '참여 횟수 소진' : '참여 불가'}</div>
+            </li>
+          })}
+        </ul>
+      </section>}
       <div className="hud-bottom">
         {!dialog && (target || (nearbyPeer && !whisperPeer)) && <div className="interaction-options">
           {target && <button className="interaction-hint map-panel" type="button" onClick={() => game.current?.interact()}>
@@ -329,25 +388,13 @@ function MetaversePage({ session }: { session?: MetaverseSession }) {
           focusGame()
         }} onReport={() => openSupport('report')} />}
       {dialog && (
-        <Modal dialogRef={dialogElement} title={dialog.name} className={dialog.kind === 'places' ? 'map-places-modal' : groupInProgress ? 'group-session-modal' : undefined} wide={dialog.kind === 'places' || dialog.kind === 'group'}
+        <Modal dialogRef={dialogElement} title={dialog.name} className={groupInProgress ? 'group-session-modal' : undefined} wide={dialog.kind === 'group'}
           onRequestClose={groupInProgress ? () => setGroupExitRequested(true) : undefined}
           onClose={closeDialog}>
-          {dialog.kind === 'places' && <div className="ui-stack">
-            <p className="ui-status">로컬 모집 시연 · 남은 일일 참여 {lobby.remaining}회</p>
-            <ul className="place-list ui-stack">
-              {CAMPUSES.map(({ key, name, place }) => {
-                const campus = readLobby(lobby, key)
-                return <li className="ui-card place-row" key={key}>
-                  <strong>{name}</strong>
-                  <span className="place-row-status">{AVAILABILITY_LABEL[campus.status]} · {campus.count}/4석</span>
-                  <div className="ui-muted">{place} · {campus.canJoin ? '참여 가능' :
-                    campus.status === 'open' && lobby.remaining === 0 ? '참여 횟수 소진' : '참여 불가'}</div>
-                </li>
-              })}
-            </ul>
-          </div>}
           {dialog.kind === 'report' && <SafetyNotice initialKind="report" />}
           {dialog.kind === 'support' && <SafetyNotice />}
+          {dialog.kind === 'exit' && <p>이벤트 종료 연동은 준비 중입니다.</p>}
+          {dialog.kind === 'connections' && <p>내 연결 조회는 준비 중입니다.</p>}
           {groupInProgress && campusLobby && lobby.session && <GroupConversation seats={campusLobby.seats} campusBackdrop={space === 'plaza' ? undefined : CAMPUS_ART[space]}
             startedAt={lobby.session.startsAt} setIndex={INITIAL_LOBBY.remaining - lobby.remaining - 1}
             exitRequested={groupExitRequested} onAskExit={() => setGroupExitRequested(true)} onStay={() => setGroupExitRequested(false)}
