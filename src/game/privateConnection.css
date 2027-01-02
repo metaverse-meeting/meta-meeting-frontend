@@ -24,6 +24,7 @@
   z-index: 3;
   width: min(420px, calc(100% - 32px));
   height: fit-content;
+  align-content: start; /* WebKit에서 그리드 행이 화면 높이로 늘어나는 현상 방지 */
   box-sizing: border-box;
   margin: auto;
   padding: 28px;
@@ -154,7 +155,10 @@
   white-space: nowrap;
 }
 .connection-tag-own { background: #2b2b2b; color: var(--ui-surface); }
+.connection-tag-name { overflow: hidden; text-overflow: ellipsis; }
+.connection-tag-own .connection-tag-name { margin-inline-end: -8px; }
 .connection-sound {
+  flex: none;
   width: 15px;
   height: 18px;
   background: linear-gradient(#45ae78 0 0) 0 50% / 3px 8px, linear-gradient(#45ae78 0 0) 6px 50% / 3px 18px, linear-gradient(#45ae78 0 0) 12px 50% / 3px 12px;
@@ -302,7 +306,31 @@
 @media (max-width: 760px) and (orientation: portrait) {
   .connection-pair .connection-stage { left: clamp(100vw - var(--stage), (100vw + var(--bar)) / 2 - var(--focus) * var(--stage), 0px); }
   .connection-person { width: 8%; }
-  .connection-tag { padding-inline: 10px; font-size: 16px; height: 34px; }
+  /* 이름표가 화면 끝과 사이드바를 넘지 않는 거리 */
+  .connection-tag {
+    --gap: calc(var(--stage) * .141);
+    --room: calc((100vw - var(--bar) - var(--gap)) / 2 - 4px);
+    box-sizing: border-box;
+    max-width: min((100vw - var(--bar)) / 2 - 6px, var(--gap) - 6px);
+    padding-inline: 10px;
+    font-size: 16px;
+    height: 34px;
+    transform: translateX(max(-50%, -1 * var(--room)));
+  }
+  .connection-tag-own { transform: translateX(min(-50%, var(--room) - 100%)); }
+}
+/* 작은 세로 화면에서 후보와 선택 안 함 버튼을 한 화면에 표시 */
+@media (max-width: 760px) and (max-height: 620px) and (orientation: portrait) {
+  .connection-ballot-content { padding-top: max(16px, var(--safe-top)); }
+  .connection-candidates { gap: 8px; margin-block: 12px; }
+  .connection-candidates button { min-height: 0; padding: 12px 16px; }
+  .connection-candidate-face { gap: 6px; }
+  .connection-mic { gap: 8px; bottom: 48px; }
+  .connection-mic button { width: 72px; height: 72px; }
+  .connection-mic button > img { width: 100%; height: 100%; }
+  .connection-mic button[aria-pressed='true'] > img + img { width: 92%; height: 92%; }
+  .connection-mic button > span { font-size: 12px; }
+  .connection-mic button > span img { width: 24px; height: 24px; }
 }
 @media (max-height: 520px) {
   .connection-ballot .connection-walker { display: none; }
@@ -312,12 +340,13 @@
   .connection-candidates button { min-height: 168px; gap: 16px; }
   .connection-candidate-intro { font-size: 16px; }
   .connection-sidebar { padding-block: max(10px, var(--safe-top)) max(8px, var(--safe-bottom)); }
-  .connection-status { top: max(10px, var(--safe-top)); right: max(12px, var(--safe-right)); width: min(270px, 40vw); gap: 6px; }
+  .connection-pair { --status-width: min(270px, 40vw); --status-right: max(12px, var(--safe-right)); }
+  .connection-status { top: max(10px, var(--safe-top)); right: var(--status-right); width: var(--status-width); gap: 6px; }
   .connection-place { padding: 12px 16px; }
   .connection-flow .connection-place h3 { font-size: 20px; }
   .connection-place span { padding: 4px 12px; font-size: 13px; }
   .connection-clock { min-width: 84px; height: 38px; font-size: 18px; }
-  .connection-notice { top: max(10px, var(--safe-top)); }
+  .connection-notice { top: max(10px, var(--safe-top)); left: calc((100vw + var(--bar) - var(--status-width) - var(--status-right)) / 2); }
   .connection-tag { height: 30px; font-size: 14px; padding-inline: 10px; }
   .connection-mic { bottom: 8px; display: flex; align-items: center; gap: 8px; }
   .connection-mic button { width: 72px; height: 72px; }
@@ -325,7 +354,13 @@
   .connection-mic button[aria-pressed='true'] > img + img { width: 92%; height: 92%; }
   .connection-mic button > span { font-size: 12px; }
   .connection-mic button > span img { width: 24px; height: 24px; }
-  .connection-popup { padding-block: 20px; }
+  .connection-overlay { padding-block: 8px; }
+  .connection-popup { padding-block: 16px; }
+  .connection-popup h3 br { display: none; }
+  .connection-flow .connection-button { min-height: 44px; }
+  .connection-form { margin-top: 0; }
+  .connection-field input { height: 44px; }
+  .connection-form .connection-consent { margin-top: 0; }
   .connection-popup-faces { top: 32px; padding-top: 64px; }
   .connection-buttons { margin-top: 12px; }
 }

@@ -204,7 +204,7 @@ export function PrivateConnectionDemo({
       <div className="connection-buttons"><button type="button" className="connection-button connection-button-strong" onClick={onExit}>광장으로 돌아가기</button></div>
     </Popup>
   ) : phase === 'decide' && partner && step === 'ask' ? (
-    <Popup overlap art={<FaceArt type={partner.type} icon={talkIcon} />} title={<>{name}님과 앞으로도<br />더 알아가고 싶나요?</>}>
+    <Popup overlap art={<FaceArt type={partner.type} icon={talkIcon} />} title={<>{name}님과 앞으로도{' '}<br />더 알아가고 싶나요?</>}>
       <p>서로 원할 때만 인스타그램이 공개돼요.<br />남은 시간 {clock(left)}</p>
       <div className="connection-buttons">
         <button type="button" className="connection-button" onClick={() => setStep('end')}>여기까지 할게요</button>
@@ -223,7 +223,7 @@ export function PrivateConnectionDemo({
       </div>
     </Popup>
   ) : phase === 'decide' ? (
-    <Popup title={<>내 인스타그램 ID를<br />입력해 주세요</>} onCancel={() => setStep('ask')}>
+    <Popup title={<>내 인스타그램 ID를{' '}<br />입력해 주세요</>} onCancel={() => setStep('ask')}>
       <form className="connection-form" noValidate onKeyDown={(event) => {
         if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) event.preventDefault()
       }} onSubmit={(event) => {
@@ -332,7 +332,7 @@ export function PrivateConnectionDemo({
               { type: partner.type, nickname: name, own: false, x: scene.partnerX },
               { type: mySeat.type, nickname: mySeat.guest.nickname, own: true, x: scene.ownX },
             ].map(({ type, nickname, own, x }) => <div key={own ? 'own' : 'partner'} className="connection-person" style={{ left: x + '%', top: scene.feetY + '%' }}>
-              <span className={'connection-tag' + (own ? ' connection-tag-own' : '')}><i className="connection-sound" aria-hidden="true" />{nickname}{own && '(나)'}</span>
+              <span className={'connection-tag' + (own ? ' connection-tag-own' : '')}><i className="connection-sound" aria-hidden="true" /><span className="connection-tag-name">{nickname}</span>{own && '(나)'}</span>
               <img src={AVATAR_ART[type]} alt="" />
             </div>)}
           </div>
@@ -351,7 +351,7 @@ export function PrivateConnectionDemo({
             <span className="connection-clock" role="timer" aria-label="남은 대화 시간">{clock(phase === 'pair' ? left : 0)}</span>
           </div>
           <div className="connection-notice" role="status">
-            {phase === 'pair' && left <= timing.notice && <p>{timing.notice / 1000}초 뒤 대화가 끝나요</p>}
+            {phase === 'pair' && left <= timing.notice && <p>곧 대화가 끝나요</p>}
           </div>
           <div className="connection-mic">
             <button type="button" aria-pressed={!muted} aria-label="내 마이크" onClick={onToggleMic}>
