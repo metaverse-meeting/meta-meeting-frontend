@@ -109,3 +109,14 @@ test('guest departure uses event time before the first countdown tick and settle
     assert.equal(updateLobby(late, { type: 'guestLeftDemo', now: now + 1 }), late)
   }
 })
+
+test('returning to plaza clears the first campus queue before joining another campus', () => {
+  const waiting = updateLobby(INITIAL_LOBBY, join)
+  for (const [now, expected] of [[6699, 3], [6700, 2]]) {
+    const departed = updateLobby(waiting, { type: 'leave', now })
+    const next = updateLobby(departed, { ...join, campus: 'inu', now: now + 1 })
+    assert.equal(readLobby(next, 'erica').phase, 'idle')
+    assert.equal(readLobby(next, 'inu').phase, 'waiting')
+    assert.equal(next.remaining, expected)
+  }
+})

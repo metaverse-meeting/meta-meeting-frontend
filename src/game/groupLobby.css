@@ -20,38 +20,9 @@
 .lobby-chat-log { max-height: min(120px, 22dvh); overflow: auto; }
 .lobby-chat .ui-form-row { margin-top: 8px; }
 
-.ui-modal.group-lobby-modal {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  max-width: none;
-  max-height: 100dvh;
-  height: 100dvh;
-  margin: 0;
-  border-radius: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  pointer-events: none;
-}
-.ui-modal.group-lobby-modal::backdrop { background: transparent; }
-.group-lobby-modal .ui-modal-header {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  clip-path: inset(50%);
-  overflow: hidden;
-}
-.group-lobby-modal .ui-modal-body { padding: 0; flex: 1; }
-.group-lobby-modal .ui-modal-footer {
-  padding: 4px max(12px, var(--safe-right)) max(12px, var(--safe-bottom));
-  border: 0;
-}
-.group-lobby-modal .ui-modal-footer button { pointer-events: auto; }
 .lobby-flow {
   display: grid;
-  grid-template-columns: calc(80px + var(--safe-left)) minmax(0, 1fr) minmax(285px, 360px);
+  grid-template-columns: calc(80px + var(--safe-left)) minmax(0, 1fr) minmax(285px, 340px);
   grid-template-rows: minmax(0, 1fr);
   column-gap: 12px;
   height: 100%;
@@ -72,16 +43,6 @@
 .lobby-menu-end { margin-top: auto; display: grid; gap: 4px; }
 .lobby-left { display: grid; align-content: start; min-width: 0; padding-top: max(96px, var(--safe-top)); }
 .lobby-left > * { pointer-events: auto; }
-.lobby-participation {
-  align-self: start;
-  margin-top: max(24px, var(--safe-top));
-  background: var(--ui-surface);
-  max-height: calc(100% - max(24px, var(--safe-top)));
-  overflow: auto;
-  box-sizing: border-box;
-  pointer-events: auto;
-}
-.lobby-participation .lobby-place-card { padding: 0; box-shadow: none; }
 @media (max-height: 520px) {
   .lobby-flow { grid-template-columns: calc(66px + var(--safe-left)) minmax(0, 1fr) minmax(250px, 320px); gap: 8px; padding-inline-end: max(10px, var(--safe-right)); }
   .lobby-menu, .lobby-left { padding-top: max(10px, var(--safe-top)); }
@@ -101,4 +62,37 @@
 @media (max-height: 520px) {
   .lobby-participation { padding: 12px; }
   .lobby-place-count { font-size: 12px; }
+}
+
+.lobby-column {
+  align-self: start;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  margin-top: max(12px, var(--safe-top));
+  max-height: calc(100dvh - max(12px, var(--safe-top)) - max(16px, var(--safe-bottom)));
+  overflow: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+.lobby-participation { background: var(--ui-surface); }
+.lobby-place-card { height: 177px; box-sizing: border-box; padding: 20px; display: grid; align-content: space-between; }
+.lobby-place-card:has(details[open]) { height: 285px; }
+.lobby-place-title h2 { font-size: clamp(16px, 2vw, 24px); margin: 0; word-break: keep-all; }
+.lobby-place-card summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; gap: 4px; font-size: 13px; list-style: none; }
+.lobby-place-card summary::-webkit-details-marker { display: none; }
+.lobby-place-card details:not([open]) .lobby-flow-long,
+.lobby-place-card details[open] .lobby-flow-short { display: none; }
+.lobby-place-card details[open] summary img { transform: rotate(180deg); }
+.lobby-place-card .lobby-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; list-style: none; padding: 0; margin: 12px 0 0; text-align: center; }
+.lobby-steps li { display: grid; justify-items: center; font-size: 12px; }
+.lobby-steps img { max-width: 100%; object-fit: contain; image-rendering: pixelated; }
+.lobby-left { overflow: auto; }
+.lobby-left > [hidden] { display: none; }
+.campus-place-notice { position: absolute; z-index: 2; inset: max(12px, var(--safe-top)) auto auto 50%; transform: translateX(-50%); width: 240px; height: 72px; display: grid; place-content: center; text-align: center; background: var(--ui-surface); color: var(--ui-text); clip-path: var(--map-pixel-lg); pointer-events: none; }
+.campus-place-notice > span { display: flex; justify-content: center; gap: 5px; align-items: center; font-size: 13px; }
+.campus-place-notice .campus-place-phase { font-size: 11px; }
+@media (max-width: 960px) {
+  .lobby-flow { grid-template-columns: calc(66px + var(--safe-left)) minmax(0, 1fr) min(39%, 340px); }
+  .campus-place-notice { left: calc(66px + var(--safe-left) + 8px); transform: none; width: min(240px, 39vw); }
 }
