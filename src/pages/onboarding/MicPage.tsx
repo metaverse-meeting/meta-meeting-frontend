@@ -3,7 +3,7 @@ import { Navigate, useNavigate, useOutletContext } from 'react-router'
 import { LOCAL_DEMO, type AppSession } from '../../session'
 import { OnboardingScene, StepCard } from './OnboardingLayout'
 import { getRequiredPath } from './onboardingState'
-import { useProgress } from './onboardingStore'
+import { updateProgress, useProgress } from './onboardingStore'
 import { useMicCheck, type MicStatus } from './useMicCheck'
 
 const MESSAGES: Record<MicStatus, string> = {
@@ -40,7 +40,13 @@ export default function MicPage() {
 
   const failed = status === 'denied' || status === 'missing' || status === 'unsupported'
   const needsHelp = failed || status === 'quiet'
-  const enter = () => navigate('/metaverse')
+  // 개발용 마이크 점검 결과 전달
+  const enter = () => {
+    if (LOCAL_DEMO && session.status !== 'authenticated') {
+      updateProgress({ microphone: status === 'ready' ? 'passed' : needsHelp ? 'failed' : 'skipped' })
+    }
+    navigate('/metaverse')
+  }
   return (
     <OnboardingScene demoHint={LOCAL_DEMO && '음성 서버에는 연결하지 않아요'}>
       <StepCard step={4} screen="mic" title="마이크를 확인할게요" description="그룹 대화와 1:1은 음성으로 진행돼요. 대화는 녹음하지 않아요."
@@ -60,6 +66,7 @@ export default function MicPage() {
         </div>
         <p className="onboarding-notice pixel-face" data-tone={failed ? 'error' : status === 'ready' ? 'success' : undefined} role="status">{MESSAGES[status]}</p>
         {needsHelp && <p className="onboarding-notice pixel-face">마이크 없이도 광장에 들어갈 수 있지만 그룹 대화에는 참여할 수 없어요.</p>}
+        {LOCAL_DEMO && status === 'idle' && <button type="button" className="ui-button" onClick={enter}>마이크 점검 건너뛰기</button>}
         {copyNotice && status === 'unsupported' && <p role="status">{copyNotice}</p>}
         {!needsHelp && <p className="onboarding-notice pixel-face">휴대폰은 가로로 돌리면 더 편해요. 화면을 잠그거나 다른 앱으로 옮기면 음성이 끊길 수 있어요.</p>}
       </StepCard>

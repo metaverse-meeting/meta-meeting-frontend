@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import plazaArt from '../assets/plaza/final-map.png'
-import { WORLD_AVATAR_ART, CAMPUS_ART, getDemoAvatarId } from '../assets/designAssets'
+import { WORLD_AVATAR_ART, ONBOARDING_AVATAR_ART, CAMPUS_ART, getDemoAvatarId } from '../assets/designAssets'
 import type { Multiplayer, World } from './createMultiplayer'
 import { placeLabel } from './labelPlacement'
 import { moveOnPlaza, type Rect } from './plazaMap'
@@ -63,8 +63,11 @@ class MetaverseScene extends Phaser.Scene {
   private nearbyPeer?: WhisperPeer
   private readonly interactions?: Interactions
 
-  constructor(onPosition: (position: Position) => void, multiplayer: Multiplayer, interactions?: Interactions) {
+  private readonly identity?: { nickname: string; avatarId?: string }
+
+  constructor(onPosition: (position: Position) => void, multiplayer: Multiplayer, interactions?: Interactions, identity?: { nickname: string; avatarId?: string }) {
     super('metaverse')
+    this.identity = identity
     this.onPosition = onPosition
     this.multiplayer = multiplayer
     this.interactions = interactions
@@ -79,7 +82,7 @@ class MetaverseScene extends Phaser.Scene {
   preload() {
     if (this.interactions) this.load.image('final-plaza', plazaArt)
     for (const [key, url] of Object.entries(CAMPUS_ART)) this.load.image('campus-art-' + key, url)
-    for (const [key, url] of Object.entries(WORLD_AVATAR_ART)) this.load.image('design-avatar-' + key, url)
+    for (const [key, url] of Object.entries({ ...WORLD_AVATAR_ART, ...ONBOARDING_AVATAR_ART })) if (url) this.load.image('design-avatar-' + key, url)
   }
 
   create() {
@@ -320,7 +323,7 @@ class MetaverseScene extends Phaser.Scene {
       ? this.add.polygon(0, 0, [0, 0, 3, 0, 9, 6, 15, 0, 18, 0, 18, 3, 9, 12, 0, 3], 0x2a2c31)
         .setOrigin(0.5, 1).setDepth(9998)
       : undefined
-    const label = this.add.text(0, 0, player?.nickname ?? '', {
+    const label = this.add.text(0, 0, player?.nickname ?? this.identity?.nickname ?? '', {
       fontFamily: 'system-ui, sans-serif', fontSize: '12px', color: this.interactions && player ? '#54575e' : '#ffffff',
       backgroundColor: this.interactions ? (player ? '#ffffff' : '#2a2c31') : '#20342d', padding: { x: 4, y: 2 },
       align: 'center', wordWrap: { width: 116, useAdvancedWrap: true },
@@ -365,9 +368,10 @@ class MetaverseScene extends Phaser.Scene {
   }
 
   // 사용자 ID 기반 정적 코디와 기존 스프라이트 선택
-  private playerTexture(color: string, facing: Facing, frame: number, id?: string) {
-    const key = 'design-avatar-' + getDemoAvatarId(id ?? '')
-    return this.interactions && this.textures.exists(key) ? key : avatarTexture(this, color, facing, frame)
+  private playerTexture(color: string, facing: Facing, frame: number, id?: string, own = false) {
+    const selected = own ? this.identity?.avatarId : undefined
+    const key = 'design-avatar-' + (selected ?? getDemoAvatarId(id ?? ''))
+    return (this.interactions || selected) && this.textures.exists(key) ? key : avatarTexture(this, color, facing, frame)
   }
 
   private avatarHeight(key: string) {
@@ -387,7 +391,7 @@ class MetaverseScene extends Phaser.Scene {
   private renderAvatar(avatar: Avatar, id: string | undefined, time: number, moving: boolean) {
     const { body, shadow, selfMarker, label, bubble, color, facing } = avatar
     const frame = moving ? 1 + Math.floor(time / WALK_FRAME_MS) % 2 : 0
-    const key = this.playerTexture(color, facing, frame, id ?? this.campusAvatarUserId)
+    const key = this.playerTexture(color, facing, frame, id ?? this.campusAvatarUserId, avatar === this.local)
     if (body.texture.key !== key) {
       body.setTexture(key)
       this.sizeAvatar(body)
@@ -417,7 +421,7 @@ class MetaverseScene extends Phaser.Scene {
     if (world === this.lastWorld) return
     if (world.self !== this.lastWorld?.self) {
       if (this.lastWorld?.self) this.bubbles.delete(this.lastWorld.self.id)
-      this.local.label.setText(world.self?.nickname ?? '')
+      this.local.label.setText(this.identity?.nickname ?? world.self?.nickname ?? '')
       this.local.color = world.self?.color ?? DEFAULT_COLOR
       if (world.self) {
         this.local.facing = world.self.facing
@@ -465,8 +469,9 @@ export function createMetaverseGame(
   onPosition: (position: Position) => void,
   multiplayer: Multiplayer,
   interactions?: Interactions,
+  identity?: { nickname: string; avatarId?: string },
 ) {
-  const scene = new MetaverseScene(onPosition, multiplayer, interactions)
+  const scene = new MetaverseScene(onPosition, multiplayer, interactions, identity)
   const game = new Phaser.Game({
     type: Phaser.CANVAS,
     parent,

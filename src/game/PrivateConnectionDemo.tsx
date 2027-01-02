@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { AVATAR_ART } from '../assets/designAssets'
+import type { MetaverseProfile } from '../session'
+import { AVATAR_ART, ONBOARDING_AVATAR_ART } from '../assets/designAssets'
 import faceMen from '../assets/pair/face-men.png'
 import faceWomen from '../assets/pair/face-women.png'
 import endedArt from '../assets/pair/ended.svg'
@@ -27,6 +28,7 @@ type SeatType = keyof typeof AVATAR_ART
 type Seat = { type: SeatType; own: boolean; guest?: { nickname: string; avatar: string } }
 type Profile = { major: string; age: number; mbti?: string; preference?: string }
 type Props = {
+  ownProfile?: MetaverseProfile
   seats: readonly Seat[]
   profiles: readonly Profile[]
   campusName: string
@@ -112,7 +114,7 @@ function Dots() {
 
 // 비공개 호감 선택과 1:1 대화 화면 연결
 export function PrivateConnectionDemo({
-  seats, profiles, campusName, place, campusBackdrop, pairScene, startedAt, quick, interrupted, muted, onToggleMic, onExit, onPairSpace,
+  ownProfile, seats, profiles, campusName, place, campusBackdrop, pairScene, startedAt, quick, interrupted, muted, onToggleMic, onExit, onPairSpace,
 }: Props) {
   const root = useRef<HTMLDivElement>(null)
   // undefined: 고르기 전, null: 선택 안 함, number: 상대 자리
@@ -124,8 +126,10 @@ export function PrivateConnectionDemo({
   const [consent, setConsent] = useState(false)
   const [formError, setFormError] = useState<'handle' | 'consent'>()
   const mySeat = seats.find((seat) => seat.own)
+  const ownNickname = ownProfile?.nickname ?? mySeat?.guest?.nickname
+  const ownAvatar = ownProfile && ONBOARDING_AVATAR_ART[ownProfile.avatarId]
   const candidates = seats.flatMap(({ type, own, guest }, id) => !own && guest && type !== mySeat?.type ? [{ id, type, nickname: guest.nickname }] : [])
-  const others = seats.flatMap(({ type, own, guest }, id) => guest && type === mySeat?.type ? [{ id, type, own, nickname: guest.nickname }] : [])
+  const others = seats.flatMap(({ type, own, guest }, id) => guest && type === mySeat?.type ? [{ id, type, own, nickname: (own && ownNickname) || guest.nickname }] : [])
   const timing = quick ? CONNECTION_TIMINGS.quick : CONNECTION_TIMINGS.standard
   const config = { timing, candidates: candidates.map(({ id }) => id), scenario }
   const [state, dispatch] = useReducer(
@@ -296,7 +300,7 @@ export function PrivateConnectionDemo({
               ...others.map((seat, index) => ({ ...seat, dim: true, ...OTHER_SPOTS[index] }))].map(({ id, type, nickname, own, dim, x, y }) => (
               <div key={id} className="connection-walker" data-dim={dim || undefined} aria-hidden="true"
                 style={{ left: x + '%', top: y + '%' }}>
-                <img src={AVATAR_ART[type]} alt="" width={64} height={80} />
+                <img src={(own && ownAvatar) || AVATAR_ART[type]} alt="" width={64} height={80} />
                 <span className={own ? 'connection-tag-own' : undefined}>{nickname}{own && ' (나)'}</span>
               </div>
             ))}
@@ -333,10 +337,10 @@ export function PrivateConnectionDemo({
             {scene.image && <img className={'connection-stage-art' + (pairScene ? ' connection-stage-zoom' : '')} src={scene.image} alt="" />}
             {partner && mySeat?.guest && [
               { type: partner.type, nickname: name, own: false, x: scene.partnerX },
-              { type: mySeat.type, nickname: mySeat.guest.nickname, own: true, x: scene.ownX },
+              { type: mySeat.type, nickname: ownNickname, own: true, x: scene.ownX },
             ].map(({ type, nickname, own, x }) => <div key={own ? 'own' : 'partner'} className="connection-person" style={{ left: x + '%', top: scene.feetY + '%' }}>
               <span className={'connection-tag' + (own ? ' connection-tag-own' : '')}><i className="connection-sound" aria-hidden="true" /><span className="connection-tag-name">{nickname}</span>{own && '(나)'}</span>
-              <img src={AVATAR_ART[type]} alt="" />
+              <img src={(own && ownAvatar) || AVATAR_ART[type]} alt="" />
             </div>)}
           </div>
           <nav className="connection-sidebar" aria-label="1:1 대화 메뉴">

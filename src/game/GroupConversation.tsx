@@ -2,7 +2,8 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import microphoneIcon from '../assets/plaza/microphone.svg'
 import mutedIcon from '../assets/plaza/microphone-muted.svg'
 import reportIcon from '../assets/plaza/report.svg'
-import { AVATAR_ART } from '../assets/designAssets'
+import type { MetaverseProfile } from '../session'
+import { AVATAR_ART, ONBOARDING_AVATAR_ART } from '../assets/designAssets'
 import { SafetyNotice } from '../ui/SafetyNotice'
 import { safetyLog } from './safetyEvents'
 import { PrivateConnectionDemo } from './PrivateConnectionDemo'
@@ -14,6 +15,7 @@ import './groupConversation.css'
 
 type Seat = { type: 'women' | 'men'; own: boolean; guest?: { nickname: string; avatar: string } }
 type Props = {
+  profile?: MetaverseProfile
   seats: readonly Seat[]
   campusName: string
   place: string
@@ -41,9 +43,10 @@ const DEMO_PROFILES: readonly { major: string; age: number; mbti?: string; prefe
 ]
 
 // 로컬 참가자 프로필에 공개할 항목 표시
-function GroupProfile({ school, index }: { school: string; index: number }) {
-  const { major, age, mbti, preference } = DEMO_PROFILES[index]
-  return <><strong>{school}</strong><p>{major} · 만 {age}세{mbti && ' · ' + mbti}</p>
+function GroupProfile({ school, index, ownProfile }: { school: string; index: number; ownProfile?: MetaverseProfile }) {
+  const { major, age, mbti } = ownProfile ?? DEMO_PROFILES[index]
+  const preference = ownProfile ? ownProfile.ideal : DEMO_PROFILES[index].preference
+  return <><strong>{ownProfile?.school ?? school}{!ownProfile && " · 가상 프로필"}</strong><p>{major} · 만 {age}세{mbti && ' · ' + mbti}</p>
     {preference && <p>이상형 · {preference}</p>}</>
 }
 
@@ -66,7 +69,7 @@ function MicControls({ voice, onToggle }: { voice: VoiceStatus; onToggle: () => 
 }
 
 // 그룹 대화 타이머와 단계별 UI 연결
-export function GroupConversation({ seats, campusName, place, pairScene, speakingSeats = [], campusBackdrop, startedAt, setIndex, exitRequested, onAskExit, onStay, onExit, onPairSpace, onCancelDemo }: Props) {
+export function GroupConversation({ profile: ownProfile, seats, campusName, place, pairScene, speakingSeats = [], campusBackdrop, startedAt, setIndex, exitRequested, onAskExit, onStay, onExit, onPairSpace, onCancelDemo }: Props) {
   const [quick] = useState(() => import.meta.env.DEV && new URLSearchParams(window.location.search).get('groupTime') === 'quick')
   const timing = quick ? GROUP_TIMINGS.quick : GROUP_TIMINGS.standard
   const [state, dispatch] = useReducer(
@@ -111,7 +114,7 @@ export function GroupConversation({ seats, campusName, place, pairScene, speakin
         <div className="ui-actions"><button type="button" className="ui-button ui-primary" onClick={() => setInterrupted(false)}>가상 연결 복구</button></div>
       </section>}
       <div className="group-session-content" hidden={interrupted} inert={interrupted || (finished && exitRequested)}>
-      {finished ? <PrivateConnectionDemo seats={seats} profiles={DEMO_PROFILES} campusName={campusName} place={place}
+      {finished ? <PrivateConnectionDemo ownProfile={ownProfile} seats={seats} profiles={DEMO_PROFILES} campusName={campusName} place={place}
         campusBackdrop={campusBackdrop} pairScene={pairScene} muted={voice.muted} onToggleMic={toggleMic} startedAt={state.time} quick={quick} interrupted={interrupted}
         onExit={onExit} onPairSpace={onPairSpace} /> : <div
         className={'group-stage' + (campusBackdrop ? ' campus-stage' : '')} data-phase={state.phase}
@@ -165,17 +168,18 @@ export function GroupConversation({ seats, campusName, place, pairScene, speakin
         <ul className={'group-characters' + (state.choices ? ' group-characters-revealed' : '')} aria-label="그룹 참가자 자리">
           {seats.map(({ type, guest, own }, index) => {
             const choice = state.choices?.[participantOrder.indexOf(index)]
-            const nickname = guest?.nickname ?? '빈 자리'
+            const currentProfile = own ? ownProfile : undefined
+            const nickname = currentProfile?.nickname ?? guest?.nickname ?? '빈 자리'
             return <li key={index} className="group-seat" data-choice={choice} data-speaking={speakingSeats.includes(index) || undefined}>
               {(state.phase === 'intro' || profile === index) && <div className="group-profile-card ui-card">
-                <GroupProfile school={campusName} index={index} />
+                <GroupProfile school={campusName} index={index} ownProfile={currentProfile} />
               </div>}
               {firstSpeakerSeat === index && <span className="group-speaker-badge" role="status">먼저 이야기</span>}
               {speakingSeats.includes(index) && <span className="group-choice-result">말하는 중</span>}
               {choice && <div className="group-choice-result">{CHOICE_LABEL[choice]}</div>}
               <button type="button" className="group-avatar ui-focus" aria-label={nickname + ' 프로필 확인'} aria-expanded={profile === index && state.phase !== 'intro'}
                 disabled={state.phase === 'intro'} onClick={() => setProfile(profile === index ? undefined : index)}>
-                {guest && <img className="seat-avatar" src={AVATAR_ART[type]} alt="" width={128} height={160} />} <span className={own ? 'group-name group-name-own' : 'group-name'}>{nickname}</span>
+                {guest && <img className="seat-avatar" src={(currentProfile && ONBOARDING_AVATAR_ART[currentProfile.avatarId]) || AVATAR_ART[type]} alt="" width={128} height={160} />} <span className={own ? 'group-name group-name-own' : 'group-name'}>{nickname}</span>
               </button>
             </li>
           })}

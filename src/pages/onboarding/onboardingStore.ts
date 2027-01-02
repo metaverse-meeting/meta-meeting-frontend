@@ -7,6 +7,7 @@ const INITIAL_PROGRESS: Progress = {
   verified: false,
   profileSaved: false,
   school: '',
+  microphone: undefined,
   draft: { gender: 'women', avatar: getDefaultAvatar('women'), nickname: '', major: '', age: '', mbti: '', ideal: '' },
 }
 let progress = INITIAL_PROGRESS
@@ -28,7 +29,7 @@ export function startProgress() {
 }
 
 export function updateDraft(patch: Partial<ProfileDraft>) {
-  updateProgress({ draft: { ...progress.draft, ...patch } })
+  updateProgress({ draft: { ...progress.draft, ...patch }, profileSaved: false, microphone: undefined })
 }
 
 // 저장소에 남기지 않는 탭 메모리의 입장 진행 상태

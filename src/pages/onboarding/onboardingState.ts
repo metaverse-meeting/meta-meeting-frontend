@@ -1,3 +1,17 @@
+export type MicrophoneCheck = 'passed' | 'failed' | 'skipped'
+
+export type MetaverseProfile = {
+  nickname: string
+  gender: 'women' | 'men'
+  avatarId: string
+  school: string
+  major: string
+  age: number
+  mbti?: string
+  ideal?: string
+  microphone: MicrophoneCheck
+}
+
 export type Gender = 'women' | 'men'
 export type ProfileDraft = {
   gender: Gender
@@ -13,6 +27,7 @@ export type Progress = {
   verified: boolean
   profileSaved: boolean
   school: string
+  microphone?: MicrophoneCheck
   draft: ProfileDraft
 }
 export type Step = 'verify' | 'profile' | 'mic'
@@ -83,4 +98,15 @@ export function getDetailError({ major, age, ideal }: ProfileDraft): DetailError
 export function formatRemaining(ms: number) {
   const seconds = Math.ceil(Math.max(0, ms) / 1000)
   return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+}
+
+// 완료된 로컬 온보딩의 메타버스 프로필
+export function getCompletedProfile(progress: Progress): MetaverseProfile | undefined {
+  if (!progress.invited || !progress.verified || !progress.profileSaved || !progress.microphone) return
+  const { nickname, gender, avatar, major, age, mbti, ideal } = progress.draft
+  return {
+    nickname: nickname.trim(), gender, avatarId: avatar, school: progress.school,
+    major: major.trim(), age: Number(age), mbti: mbti.trim() || undefined,
+    ideal: ideal.trim() || undefined, microphone: progress.microphone,
+  }
 }
